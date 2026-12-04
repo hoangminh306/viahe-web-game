@@ -1,0 +1,10 @@
+# Render blueprint for the realtime server (free plan supports WebSockets).
+services:
+  - type: web
+    name: viahe-server
+    runtime: node
+    plan: free
+    rootDir: server
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /

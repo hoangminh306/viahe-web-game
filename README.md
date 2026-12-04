@@ -1,0 +1,43 @@
+# VIAHE Online ☕
+
+Quán cà phê vỉa hè online của VIAHE. Bạn rủ bạn bè vào cùng một phòng, ngồi ghế nhựa trên phố Việt Nam, gọi món theo menu VIAHE, chat, cụng ly, mua đồ của người bán rong. Giờ giấc và thời tiết trong game giống ngoài đời.
+
+## Chạy trên máy
+
+Cần Node.js 20 trở lên.
+
+```bash
+npm install
+npm run dev
+```
+
+- Game: http://localhost:5173
+- Máy chủ realtime: http://localhost:2567
+- Xem tất cả xe bán rong: http://localhost:5173/dev/vendors.html
+
+Mở 2 tab cùng một link (ví dụ `http://localhost:5173/#ban-test`) để thử 2 người chơi trong cùng phòng.
+
+## Đưa lên mạng (miễn phí)
+
+Game gồm 2 phần, đưa lên 2 nơi:
+
+1. **Máy chủ realtime** (`server/`) lên **Render** (gói Free có hỗ trợ WebSocket):
+   - New → Web Service → chọn repo này.
+   - Root Directory: `server` · Build Command: `npm install` · Start Command: `npm start`.
+   - Sau khi chạy, bạn có địa chỉ dạng `https://viahe-server.onrender.com`.
+   - Gói Free sẽ "ngủ" khi không có ai vào, người đầu tiên vào phải chờ khoảng 30–60 giây.
+2. **Trang game** (`client/`) lên **Vercel**:
+   - Import repo → Root Directory: `client` → Framework: Vite.
+   - Environment Variable: `VITE_SERVER_URL = wss://viahe-server.onrender.com` (đổi `https` thành `wss`).
+   - Tên miền miễn phí dạng `viahe.vercel.app`.
+
+## Làm tiếp với Claude Code
+
+Mở thư mục này trong Claude Code rồi nói việc muốn làm, ví dụ:
+
+- "Thêm thẻ tích ly: đủ 10 ly thì mở món ẩn"
+- "Gắn mã VietQR vào nút Ủng hộ quán"
+- "Trang trí quán theo Tết từ 20/1 đến 15/2"
+- "Thêm game oẳn tù tì ai trả tiền cho cả bàn"
+
+Claude Code sẽ đọc file `CLAUDE.md` để hiểu dự án.

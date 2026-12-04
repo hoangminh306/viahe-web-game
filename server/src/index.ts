@@ -1,0 +1,169 @@
+// VIAHE Online realtime server: plain WebSocket rooms, one room per café.
+// Run: npm run dev:server  (PORT defaults to 2567)
+import { createServer } from 'node:http';
+import { randomUUID } from 'node:crypto';
+import { WebSocketServer, WebSocket } from 'ws';
+import {
+  MAX_PLAYERS_PER_ROOM, SEAT_COUNT, MENU_COUNT, ROOM_RE, COLOR_RE,
+  type ClientMsg, type ServerMsg, type PlayerState, type RoomWeather, type EmoteKind,
+} from '../../shared/protocol.ts';
+import { cleanText } from './filter.ts';
+
+const PORT = Number(process.env.PORT ?? 2567);
+const TICK_MS = 100;
+const W = 960;
+
+interface Client {
+  ws: WebSocket;
+  state: PlayerState;
+  room: Room | null;
+  lastSay: number;
+  alive: boolean;
+}
+
+interface Room {
+  code: string;
+  clients: Set<Client>;
+  host: Client | null;
+  weather: RoomWeather | null;
+  dirty: boolean;
+}
+
+const rooms = new Map<string, Room>();
+const allClients = new Set<Client>();
+
+function send(ws: WebSocket, msg: ServerMsg) {
+  if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
+}
+function broadcast(room: Room, msg: ServerMsg) {
+  const data = JSON.stringify(msg);
+  for (const c of room.clients) if (c.ws.readyState === WebSocket.OPEN) c.ws.send(data);
+}
+const clamp = (v: unknown, lo: number, hi: number) =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : lo;
+
+function seatTaken(room: Room, seat: number, except: Client) {
+  for (const c of room.clients) if (c !== except && c.state.seat === seat) return true;
+  return false;
+}
+
+function leave(c: Client) {
+  const room = c.room;
+  if (!room) return;
+  room.clients.delete(c);
+  c.room = null;
+  if (room.host === c) {
+    room.host = room.clients.values().next().value ?? null;
+    if (room.host) send(room.host.ws, { t: 'welcome', id: room.host.state.id, room: room.code, host: true });
+  }
+  if (room.clients.size === 0) rooms.delete(room.code);
+  else room.dirty = true;
+}
+
+function handle(c: Client, msg: ClientMsg) {
+  const s = c.state;
+  switch (msg.t) {
+    case 'join': {
+      const code = String(msg.room ?? '').toLowerCase();
+      if (!ROOM_RE.test(code)) return send(c.ws, { t: 'error', code: 'bad_room' });
+      const name = cleanText(String(msg.n ?? '')).slice(0, 16).trim();
+      if (!name) return send(c.ws, { t: 'error', code: 'bad_name' });
+      leave(c);
+      let room = rooms.get(code);
+      if (!room) { room = { code, clients: new Set(), host: null, weather: null, dirty: true }; rooms.set(code, room); }
+      if (room.clients.size >= MAX_PLAYERS_PER_ROOM) return send(c.ws, { t: 'error', code: 'full' });
+      s.n = name;
+      s.c = COLOR_RE.test(msg.c) ? msg.c : '#C46A2B';
+      s.seat = null; s.dr = null;
+      room.clients.add(c);
+      c.room = room;
+      if (!room.host) room.host = c;
+      room.dirty = true;
+      send(c.ws, { t: 'welcome', id: s.id, room: code, host: room.host === c });
+      return;
+    }
+    case 'move': {
+      if (!c.room) return;
+      s.x = clamp(msg.x, 0, W); s.y = clamp(msg.y, 280, 445);
+      s.tx = clamp(msg.tx, 0, W); s.ty = clamp(msg.ty, 280, 445);
+      const seat = msg.seat === null ? null : clamp(msg.seat, -1, SEAT_COUNT - 1);
+      if (seat !== null && seat >= 0) {
+        if (seatTaken(c.room, seat, c)) { send(c.ws, { t: 'error', code: 'seat_taken' }); s.seat = null; }
+        else s.seat = seat;
+      } else s.seat = null;
+      c.room.dirty = true;
+      return;
+    }
+    case 'drink': {
+      if (!c.room) return;
+      s.dr = msg.dr === null ? null : clamp(msg.dr, 0, MENU_COUNT - 1);
+      c.room.dirty = true;
+      return;
+    }
+    case 'say': {
+      if (!c.room) return;
+      const now = Date.now();
+      if (now - c.lastSay < 800) return send(c.ws, { t: 'error', code: 'rate' });
+      c.lastSay = now;
+      const text = cleanText(String(msg.text ?? '')).slice(0, 80).trim();
+      if (text) broadcast(c.room, { t: 'say', id: s.id, text });
+      return;
+    }
+    case 'emo': {
+      if (!c.room) return;
+      const k: EmoteKind = msg.k === 'cheers' || msg.k === 'laugh' ? msg.k : 'wave';
+      broadcast(c.room, { t: 'emo', id: s.id, k });
+      return;
+    }
+    case 'weather': {
+      // Only the host's weather counts: the café follows the host's city.
+      if (!c.room || c.room.host !== c || !msg.w) return;
+      const kind = msg.w.kind === 'rain' || msg.w.kind === 'cloud' ? msg.w.kind : 'sun';
+      c.room.weather = { kind, tempC: clamp(msg.w.tempC, -10, 50), city: cleanText(String(msg.w.city ?? '')).slice(0, 40) };
+      c.room.dirty = true;
+      return;
+    }
+  }
+}
+
+const http = createServer((req, res) => {
+  // Health check for hosting providers.
+  res.writeHead(200, { 'content-type': 'text/plain' });
+  res.end(`viahe-online ok · ${rooms.size} rooms`);
+});
+const wss = new WebSocketServer({ server: http, maxPayload: 4096 });
+
+wss.on('connection', (ws) => {
+  const c: Client = {
+    ws, room: null, lastSay: 0, alive: true,
+    state: { id: randomUUID().slice(0, 8), n: '', c: '#C46A2B', x: 560, y: 300, tx: 560, ty: 300, seat: null, dr: null },
+  };
+  ws.on('pong', () => { c.alive = true; });
+  ws.on('message', (raw) => {
+    let msg: ClientMsg;
+    try { msg = JSON.parse(String(raw)); } catch { return; }
+    if (msg && typeof msg === 'object' && typeof msg.t === 'string') handle(c, msg);
+  });
+  allClients.add(c);
+  ws.on('close', () => { leave(c); allClients.delete(c); });
+});
+
+// Snapshots at 10 Hz, only for rooms that changed.
+setInterval(() => {
+  for (const room of rooms.values()) {
+    if (!room.dirty) continue;
+    room.dirty = false;
+    broadcast(room, { t: 'snap', players: [...room.clients].map((c) => c.state), weather: room.weather });
+  }
+}, TICK_MS);
+
+// Drop dead connections every 30 s.
+setInterval(() => {
+  for (const c of allClients) {
+    if (!c.alive) { c.ws.terminate(); continue; }
+    c.alive = false;
+    c.ws.ping();
+  }
+}, 30000);
+
+http.listen(PORT, () => console.log(`VIAHE server on :${PORT}`));

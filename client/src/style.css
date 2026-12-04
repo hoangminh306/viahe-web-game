@@ -1,0 +1,43 @@
+/* VIAHE brand: espresso #17140F, terracotta #C46A2B, cream #E8DCC4, leaf #2E5E3E; font Quicksand */
+:root{color-scheme:light dark;--bg:light-dark(#E8DCC4,#17140F);--ink:light-dark(#17140F,#E8DCC4);--card:light-dark(#F5EEE0,#241F18);--line:light-dark(#CDBFA6,#3A3228);--acc:#C46A2B}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Quicksand,system-ui,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+.bar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;padding:10px max(3vw,12px)}
+.logo{font-weight:700;font-size:28px;letter-spacing:-.5px;color:var(--acc);line-height:1}
+.logo small{font-size:13px;color:var(--ink);opacity:.7;font-weight:600;margin-left:6px;letter-spacing:0}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:14px;font-weight:600;white-space:nowrap}
+.stage{max-width:1240px;margin:0 auto;padding:0 max(2vw,8px)}
+canvas{display:block;width:100%;aspect-ratio:16/9;border-radius:14px;background:#17140F;touch-action:manipulation;cursor:pointer}
+.note{font-size:13px;opacity:.75;margin:6px 4px 0}
+
+.ctl{max-width:1240px;margin:12px auto 24px;padding:0 max(2vw,8px);display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.mt{margin-top:8px}
+.full{width:100%}
+.btn{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-weight:700;cursor:pointer}
+.btn:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn:disabled{opacity:.45;cursor:default}
+input,select{min-height:44px;font-size:16px;border-radius:12px;border:1px solid var(--line);background:var(--bg);padding:0 12px}
+#msg{flex:1 1 180px}
+.lbl{font-size:13px;font-weight:700;opacity:.7;margin:0 0 6px}
+@media(max-width:700px){.ctl{grid-template-columns:minmax(0,1fr)}}
+
+.ov{position:fixed;inset:0;background:#17140Fcc;display:none;place-items:center;padding:16px;z-index:9}
+.ov.on{display:grid}
+.dlg{background:var(--card);color:var(--ink);border-radius:18px;padding:20px;width:min(440px,100%);max-height:90vh;overflow:auto;border:2px solid var(--acc)}
+.dlg h2{margin:0 0 4px;font-size:26px;line-height:1.1}
+.dlg p{margin:0 0 12px;font-size:15px;opacity:.85}
+.sw{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 16px}
+.sw button{width:44px;height:44px;border-radius:50%;border:3px solid transparent;cursor:pointer}
+.sw button[aria-pressed=true]{border-color:var(--ink)}
+.menu{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:6px}
+.menu button{width:100%;display:flex;justify-content:space-between;gap:8px;min-height:44px;padding:8px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);cursor:pointer;text-align:left;font-weight:600}
+.menu button:disabled{opacity:.4;cursor:default}
+.menu .pr{white-space:nowrap;color:var(--acc);font-weight:700}
+.menu small{display:block;font-weight:500;opacity:.7;font-size:13px}

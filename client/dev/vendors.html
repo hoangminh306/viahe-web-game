@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><title>VIAHE · xe bán rong</title>
+<link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@600;700&display=swap" rel="stylesheet"></head>
+<body style="margin:0;background:#C9B49A">
+<!-- Dev-only gallery of every vendor cart: open http://localhost:5173/dev/vendors.html -->
+<canvas id="c" width="1920" height="560" style="width:960px;height:280px"></canvas>
+<script type="module">
+import { drawVendor, VENDORS } from '../src/draw/vendors.ts';
+const ctx = document.getElementById('c').getContext('2d');
+ctx.scale(2, 2);
+function frame(ms) {
+  ctx.clearRect(0, 0, 960, 280);
+  VENDORS.forEach((v, i) => { drawVendor(ctx, v.kind, 70 + i * 130, 240, ms / 1000); ctx.fillStyle = '#17140F'; ctx.font = '700 12px Quicksand'; ctx.textAlign = 'center'; ctx.fillText(v.kind, 70 + i * 130, 270); });
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script></body></html>

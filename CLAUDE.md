@@ -1,0 +1,60 @@
+# VIAHE Online — notes for Claude Code
+
+An online Vietnamese sidewalk café ("quán cà phê vỉa hè") game in the browser, branded as the user's real café VIAHE. Players create a room, invite friends by link, walk on a Vietnamese street, sit on plastic stools, order from the VIAHE menu, chat, and pay with an optional donation (or a free bill). Real local time and real weather drive the scene.
+
+The owner speaks Vietnamese: reply in Vietnamese. All in-game text is Vietnamese.
+
+## Layout
+
+- `shared/protocol.ts` — message types between client and server. Change it first when adding a feature that crosses the wire; both sides import it directly.
+- `server/` — Node + `ws` realtime server (`src/index.ts`). Rooms are keyed by a code (`ROOM_RE`), max 12 players. The server validates everything (names, colours, seats, coordinates, chat rate) and broadcasts snapshots at 10 Hz plus instant `say`/`emo` events. `src/filter.ts` masks bad words (compare with diacritics kept, so "các", "buổi" stay).
+- `client/` — Vite + TypeScript, plain Canvas 2D at a fixed 960×540 world scaled to the screen.
+  - `src/config.ts` — world layout (tables, seats, counter), menu, shirt colours, cities.
+  - `src/draw/street.ts` — the Vietnamese street (tube houses, balconies, signboards, power lines, sidewalk tiles, road). Static parts are painted once into an offscreen canvas; night lights are per frame.
+  - `src/draw/people.ts` — chibi characters (nón lá / cap), name tags, speech bubbles.
+  - `src/draw/vendors.ts` — street vendors, one draw style per kind (kem, bắp xào, bánh mì, chè, xôi gánh, bánh tráng trộn bicycle, vé số). Add a vendor = add a `VENDORS` entry + a `case` in `drawVendor`. Preview them all at `/dev/vendors.html`.
+  - `src/draw/props.ts` — tables, stools, the café cat, motorbikes.
+  - `src/weather.ts` — Open-Meteo (no key) by city or browser location; deterministic fallback when offline. The café follows the HOST's weather (first player in the room); others see the host's city.
+  - `src/net.ts` — WebSocket client with reconnect. No server URL → offline mode with NPCs.
+  - `src/main.ts` — game loop, actors, input, dialogs.
+
+## Commands
+
+```bash
+npm install
+npm run dev          # server on :2567 + client on :5173
+npm run typecheck
+npm run build        # client/dist for static hosting
+npm run build:preview  # client/dist-preview/index.html: one offline file (used for the Claude artifact preview)
+```
+
+Client env: `VITE_SERVER_URL=wss://your-server.example` (see `client/.env.example`). In dev it defaults to `ws://<host>:2567`.
+
+## Brand
+
+Colours: espresso `#17140F`, terracotta `#C46A2B`, cream `#E8DCC4`, leaf `#2E5E3E` (optional). Font: Quicksand. Logo: lowercase "viahe" wordmark; plastic stool + glass mark.
+Art direction decided: 2D "cozy", chibi characters, AI-generated art later replaces the code-drawn shapes. Keep shapes simple until then.
+
+## Product decisions already made
+
+- Real café not open yet: no vouchers, no "Giao thật" delivery button for now.
+- Free domain first (e.g. `viahe.vercel.app` for the client).
+- Don't use Grab / Xanh SM names or logos; call it "xe ôm công nghệ" / "xe xanh".
+- Photos of real faces: room-only by default; public wall only if everyone in the photo agrees.
+- Gambling-like games (bầu cua, tiến lên) use in-game coins only, never real money.
+- Donation is optional and labelled as support for the maker, not payment.
+
+## Roadmap (from the design doc)
+
+1. MVP before Tết (6/2/2027): order flow ✅, cheers ✅, emotes ✅, vendors ✅, cat ✅, real weather ✅, rooms ✅. Next: loyalty stamp card, VietQR donation (payOS webhook), Tết decorations, xin xăm, oẳn tù tì, bói bài.
+2. After Tết: camera group photo (MediaPipe segmentation + canvas composite, cups match each order), travel scene (xe ôm / xe máy / đi bộ, skippable after the first visit), caro, nối từ, tarot, air hockey, cosmetics, paid private rooms.
+3. Later: cờ tướng, tiến lên, ô ăn quan, voice chat, more branches (beach, Đà Lạt), sponsors.
+
+Design doc: https://claude.ai/artifact/SxM6DWrdUUxeM6Qg3tco8X · Idea board: https://claude.ai/artifact/BUTfFehB3qgN1niB7JZugM
+
+## Conventions
+
+- Never trust client input on the server; clamp numbers, cap strings, check seats.
+- Text from other players goes on the canvas only (no innerHTML).
+- Keep the world in 960×540 units; anything new is placed in those coordinates.
+- Run `npm run typecheck` and `npm run build` before committing.

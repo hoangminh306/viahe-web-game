@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VIAHE Online</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<header class="bar">
+  <div class="logo">viahe<small>online</small></div>
+  <div class="chips"><span class="chip" id="clock">--:--</span><span class="chip" id="wx">Thời tiết</span><span class="chip" id="ppl">Đang mở quán…</span></div>
+</header>
+<div class="stage">
+  <canvas id="cv" aria-label="Quán cà phê vỉa hè VIAHE trên một con phố Việt Nam"></canvas>
+  <p class="note" id="hint">Bấm xuống vỉa hè để đi, bấm vào ghế để ngồi, bấm quầy để gọi món, bấm người bán rong để mua.</p>
+</div>
+
+<section class="ctl">
+  <div class="panel">
+    <p class="lbl">Nói chuyện và tương tác</p>
+    <form class="row" id="chatf"><input id="msg" maxlength="80" placeholder="Nói gì đó với cả quán…" autocomplete="off"><button class="btn pri" type="submit">Gửi</button></form>
+    <div class="row mt"><button class="btn" type="button" data-emo="wave">Vẫy tay</button><button class="btn" type="button" data-emo="cheers">Cụng ly</button><button class="btn" type="button" data-emo="laugh">Cười</button><button class="btn" type="button" id="billb" disabled>Tính tiền</button></div>
+  </div>
+  <div class="panel">
+    <p class="lbl">Phòng của bạn</p>
+    <div class="row"><span class="chip" id="roomc">…</span><button class="btn" type="button" id="copyb">Copy link mời</button></div>
+    <form class="row mt" id="roomf"><input id="roomi" maxlength="30" placeholder="Nhập mã phòng của bạn bè"><button class="btn" type="submit">Vào</button></form>
+    <div class="row mt">
+      <select id="citysel" aria-label="Thành phố"></select>
+      <button class="btn" type="button" id="locb">Dùng vị trí của tôi</button>
+      <select id="wsel" aria-label="Thời tiết"><option value="auto">Thời tiết thật</option><option value="sun">Thử: Nắng</option><option value="cloud">Thử: Âm u</option><option value="rain">Thử: Mưa</option></select>
+    </div>
+  </div>
+</section>
+
+<div class="ov" id="hello"><div class="dlg">
+  <h2>Ghé VIAHE ngồi chút nha</h2><p>Bạn tên gì, mặc áo màu gì?</p>
+  <form id="hf"><input id="nm" maxlength="16" placeholder="Tên của bạn" class="full" required>
+  <div class="sw" id="sw"></div><button class="btn pri full" type="submit">Vào quán</button></form>
+</div></div>
+<div class="ov" id="menuov"><div class="dlg">
+  <h2>Menu VIAHE</h2><p>Menu mẫu. Gọi xong nhân viên pha rồi bưng ra tận bàn.</p>
+  <ul class="menu" id="menul"></ul><button class="btn full" type="button" data-close>Để sau</button>
+</div></div>
+<div class="ov" id="billov"><div class="dlg">
+  <h2>Hóa đơn</h2><p id="billt"></p>
+  <div class="row"><button class="btn pri" type="button" id="donb">Ủng hộ quán</button><button class="btn" type="button" id="freeb">Không, cảm ơn</button></div>
+  <p id="billn" class="mt"></p>
+</div></div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
