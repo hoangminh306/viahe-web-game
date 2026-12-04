@@ -1,6 +1,6 @@
 // WebSocket client for the VIAHE server, with automatic reconnect.
 // When no server URL is configured (e.g. the single-file preview) the game runs offline with NPCs only.
-import type { ClientMsg, ServerMsg, PlayerState, RoomWeather, EmoteKind, RpsPick, Photo } from '../../shared/protocol';
+import type { ClientMsg, ServerMsg, PlayerState, RoomWeather, EmoteKind, RpsPick, Photo, GameKind, BaseState } from '../../shared/protocol';
 
 export type NetStatus = 'offline' | 'connecting' | 'online';
 
@@ -17,6 +17,7 @@ export interface NetHandlers {
   photo(p: Photo): void;
   photos(list: Photo[]): void;
   voice(id: string, audio: string, text: string, ms: number): void;
+  game(table: number, state: BaseState | null, serverNow: number): void;
 }
 
 export class Net {
@@ -60,6 +61,7 @@ export class Net {
       else if (m.t === 'photo') this.h.photo(m.photo);
       else if (m.t === 'photos') this.h.photos(m.list);
       else if (m.t === 'voice') this.h.voice(m.id, m.audio, m.text, m.ms);
+      else if (m.t === 'game') this.h.game(m.table, m.state, m.now);
     };
     ws.onclose = () => {
       if (this.ws !== ws) return;
@@ -90,6 +92,8 @@ export class Net {
   rpsStart() { this.send({ t: 'rps_start' }); }
   rpsPick(pick: RpsPick) { this.send({ t: 'rps_pick', pick }); }
   voice(audio: string, text: string, ms: number) { this.send({ t: 'voice', audio, text, ms }); }
+  gameStart(kind: GameKind) { this.send({ t: 'game_start', kind }); }
+  gameAct(a: unknown) { this.send({ t: 'game_act', a }); }
   photoStart() { this.send({ t: 'photo_start' }); }
   photoPart(session: string, img: string | null) { this.send({ t: 'photo_part', session, img }); }
   get online() { return this.status === 'online'; }

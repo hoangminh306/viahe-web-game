@@ -1,5 +1,7 @@
 // Shared message protocol between client and server.
-// Keep this file free of imports so both sides can use it directly.
+// Only type imports from ./games so both sides can use it directly.
+import type { GameKind, BaseState } from './games/types.ts';
+export type { GameKind, BaseState };
 
 export const MAX_PLAYERS_PER_ROOM = 12;
 export const SEAT_COUNT = 16;
@@ -37,7 +39,9 @@ export type ClientMsg =
   | { t: 'rps_pick'; pick: RpsPick }
   | { t: 'photo_start' }
   | { t: 'photo_part'; session: string; img: string | null }
-  | { t: 'voice'; audio: string; text: string; ms: number };
+  | { t: 'voice'; audio: string; text: string; ms: number }
+  | { t: 'game_start'; kind: GameKind }
+  | { t: 'game_act'; a: unknown };
 
 export type RpsPick = 'keo' | 'bua' | 'bao';
 
@@ -62,7 +66,8 @@ export type ServerMsg =
   | { t: 'photo'; photo: Photo }
   | { t: 'photos'; list: Photo[] }
   | { t: 'voice'; id: string; audio: string; text: string; ms: number }
-  | { t: 'error'; code: 'full' | 'bad_room' | 'bad_name' | 'rate' | 'seat_taken' | 'rps_alone' | 'rps_busy' | 'rps_not_seated' | 'photo_busy' | 'photo_not_seated' };
+  | { t: 'game'; table: number; state: BaseState | null; now: number }
+  | { t: 'error'; code: 'full' | 'bad_room' | 'bad_name' | 'rate' | 'seat_taken' | 'rps_alone' | 'rps_busy' | 'rps_not_seated' | 'photo_busy' | 'photo_not_seated' | 'game_busy' | 'game_need_more' | 'game_not_seated' };
 
 export interface PhotoPart { id: string; n: string; c: string; seat: number | null; dr: number | null; img: string | null }
 export interface Photo { id: string; table: number; at: number; parts: PhotoPart[] }

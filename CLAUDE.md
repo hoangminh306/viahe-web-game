@@ -22,6 +22,7 @@ The owner speaks Vietnamese: reply in Vietnamese. All in-game text is Vietnamese
   - `src/voice.ts` — push-to-talk: MediaRecorder (opus ~24 kbps, max 15 s) + browser SpeechRecognition (vi-VN) for the caption; server relays `voice` to the room (not stored).
   - `src/draw/emoji.ts` — 10 animated emoji reactions sent as emotes (`EMOJIS` in the protocol).
   - `src/permission.ts` — explains camera/mic use in our own popup before the browser prompt; shows how to re-enable when blocked.
+  - `shared/games/` — table games written once as pure rules (`init`/`act`/`tick` on a plain state): `baucua.ts` (play coins only), `caro.ts` (+ `caroBot`), `noitu.ts` (others can veto a made-up word), `hockey.ts` (server physics at 60 Hz, broadcast 30 Hz). The server hosts them per table (`game_start`/`game_act` → `game` with server time); `client/src/games/table.ts` shows the overlay and, offline, runs the same rules with NPCs (`LocalGame`). Screens live in `client/src/games/views/`. Started from the radial menu: your character → Trò chơi ›.
   - `src/tet.ts` — Tết season, decorations, múa lân troupe; characters wear áo dài during Tết; the `hoatet` vendor sells Tết flowers.
 
 ## Commands
@@ -53,7 +54,8 @@ Art direction decided: 2D "cozy", chibi characters, AI-generated art later repla
 ## Roadmap (from the design doc)
 
 1. MVP before Tết (6/2/2027): order flow ✅, cheers ✅, emotes ✅, vendors ✅, cat ✅, real weather ✅, rooms ✅. Tết decorations ✅ (`src/tet.ts`, auto 17 days before → 15 days after mùng 1), xin xăm ✅ and bói bài ✅ (`src/games/fortune.ts`, client-only, one quẻ per day), oẳn tù tì ✅ (server-authoritative per table in `server/src/rps.ts`, needs ≥2 people at the table; offline it plays against NPCs at the table), múa lân + áo dài + hoa Tết ✅, group photo ✅ (pulled forward from phase 2). Next: loyalty stamp card, VietQR donation (payOS webhook).
-2. After Tết: travel scene (xe ôm / xe máy / đi bộ, skippable after the first visit), caro, nối từ, tarot, air hockey, cosmetics, paid private rooms.
+Table games ✅: bầu cua, cờ caro, nối từ, air hockey.
+2. After Tết: travel scene (xe ôm / xe máy / đi bộ, skippable after the first visit), tarot, cosmetics, paid private rooms.
 3. Later: cờ tướng, tiến lên, ô ăn quan, live voice (push-to-talk ✅ already), more branches (beach, Đà Lạt), sponsors.
 
 Design doc: https://claude.ai/artifact/SxM6DWrdUUxeM6Qg3tco8X · Idea board: https://claude.ai/artifact/BUTfFehB3qgN1niB7JZugM

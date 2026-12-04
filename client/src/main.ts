@@ -17,6 +17,8 @@ import { snapSelfie, renderPhoto, preloadSegmenter } from './games/photo';
 import { ensurePermission } from './permission';
 import { PushToTalk, play } from './voice';
 import { EMOJI, isEmoji, drawEmoji, drawTalking, EMOJI_MS } from './draw/emoji';
+import { GameOverlay, LocalGame, GAME_TITLE } from './games/table';
+import { ENGINES, type GameKind, type BaseState } from '../../shared/games/index.ts';
 import { PHOTO_COUNTDOWN_MS, EMOJIS, type RpsPick, type Photo, type PhotoPart } from '../../shared/protocol';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -58,7 +60,7 @@ const bots: Actor[] = [
 ];
 bots.forEach((b, i) => (b.next = 2 + i * 3));
 const peers = new Map<string, Actor>();
-const staff = { x: COUNTER.x + COUNTER.w / 2, y: COUNTER.y + 10, say: '', sayAt: -1e9 };
+const staff = { x: COUNTER.x + COUNTER.w / 2, y: COUNTER.y + 10, say: '', sayAt: -1e9, n: 'Chị nhân viên', c: '#2E5E3E' };
 const cat = { x: 470, y: 304, heartAt: -1e9, say: '', sayAt: -1e9 };
 const teller = { x: TELLER.x, y: TELLER.y, say: '', sayAt: -1e9, n: 'Cô Sáu' };
 let lion: Lion | null = null, nextLion = 8;
@@ -131,6 +133,9 @@ const net = new Net(serverUrl, {
     if (code === 'seat_taken') { me.seat = null; me.goSeat = null; sayOn(staff, 'Ghế đó có người ngồi rồi nè!'); }
     if (code === 'rate') sayOn(staff, 'Từ từ thôi, nói chậm lại xíu nha!');
     if (code === 'rps_alone') sayOn(staff, 'Cần ít nhất 2 người ngồi cùng bàn mới oẳn tù tì được nha!');
+    if (code === 'game_busy') sayOn(staff, 'Bàn này đang chơi rồi, chơi xong ván rồi tính nha!');
+    if (code === 'game_need_more') sayOn(staff, 'Trò này cần thêm người ngồi cùng bàn nha!');
+    if (code === 'game_not_seated') sayOn(staff, 'Ngồi vào bàn rồi mới chơi được nha!');
     if (code === 'photo_busy') sayOn(staff, 'Đợi xíu rồi chụp tấm nữa nha!');
     if (code === 'photo_not_seated') sayOn(staff, 'Ngồi vào bàn rồi chụp cho đẹp nha!');
     if (code === 'rps_busy') sayOn(staff, 'Bàn này đang oẳn tù tì rồi đó!');
@@ -142,6 +147,13 @@ const net = new Net(serverUrl, {
   photoCall(session, _table, ids, ms) { photoCall(session, ids, ms); },
   photo(p) { addPhoto(p, p.parts.some((x) => x.id === myId)); },
   photos(list) { list.forEach((p) => addPhoto(p, false)); },
+  game(table, state, serverNow) {
+    clockOffset = serverNow - Date.now();
+    const mine = state && (state.players.includes(myId) || (me.seat !== null && SEATS[me.seat].t === table));
+    if (!state) { if (gameTable === table) { overlay.close(); gameTable = -1; } return; }
+    if (mine) { gameTable = table; overlay.show(state); }
+    else if (state.over && state.winner) { const a = actorOf(state.winner); if (a && !a.jumpAt) { a.jumpAt = now(); } }
+  },
   voice(id, audio, text, ms) {
     const a = peers.get(id);
     if (!a) return;
@@ -332,7 +344,7 @@ cv.addEventListener('pointerdown', (e) => {
   if (radial) {
     const hit = radialRects().find((r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h);
     radial = null;
-    if (hit) { if (hit.item.off) sayOn(staff, 'Cần ít nhất 2 người ngồi cùng bàn mới oẳn tù tì được nha!'); else doRadial(hit.item.k); return; }
+    if (hit) { if (hit.item.off) sayOn(staff, `Cần ít nhất 2 người ngồi cùng bàn mới chơi ${hit.item.label.toLowerCase()} được nha!`); else doRadial(hit.item.k); return; }
   }
   const headY = (isSitting(me) ? me.y - 10 : me.y) - 44;
   if (Math.abs(p.x - me.x) < 20 && p.y > headY - 20 && p.y < me.y + 6) { radial = { at: now(), items: radialItems() }; if (me.seat !== null) preloadSegmenter(); return; }
@@ -537,12 +549,20 @@ function localRound() {
 // ---------- radial menu around my character
 interface RItem { k: string; label: string; off?: boolean }
 let radial: { at: number; items: RItem[] } | null = null;
-function radialItems(): RItem[] {
+function radialItems(sub = false): RItem[] {
+  const mates = tablemates().length;
+  if (sub) return [
+    { k: 'rps', label: 'Oẳn tù tì', off: mates < 2 },
+    { k: 'g:baucua', label: 'Bầu cua' },
+    { k: 'g:caro', label: 'Cờ caro', off: mates < 2 && net.online },
+    { k: 'g:noitu', label: 'Nối từ', off: mates < 2 && net.online },
+    { k: 'g:hockey', label: 'Air hockey', off: mates < 2 && net.online },
+    { k: 'back', label: '‹ Quay lại' },
+  ];
   const it: RItem[] = [{ k: 'wave', label: 'Vẫy tay' }, { k: 'cheers', label: 'Cụng ly' }, { k: 'laugh', label: 'Cười' }];
-  if (me.seat !== null) {
-    it.push({ k: 'rps', label: 'Oẳn tù tì', off: tablemates().length < 2 });
-    it.push({ k: 'photo', label: 'Chụp hình' });
-  }
+  if (overlay.running && overlay.hidden) it.push({ k: 'regame', label: 'Xem lại game' });
+  else if (me.seat !== null) it.push({ k: 'games', label: 'Trò chơi ›' });
+  if (me.seat !== null) it.push({ k: 'photo', label: 'Chụp hình' });
   if (me.dr !== null) it.push({ k: 'bill', label: 'Tính tiền' });
   return it;
 }
@@ -565,10 +585,11 @@ function drawRadial() {
     if (k <= 0) continue;
     const s = k < 1 ? 0.5 + 0.6 * k - 0.1 * k * k : 1;
     ctx.save(); ctx.translate(r.x + r.w / 2, r.y + r.h / 2); ctx.scale(s, s); ctx.globalAlpha = k;
-    ctx.fillStyle = r.item.off ? '#D9D2C4' : r.item.k === 'photo' || r.item.k === 'rps' ? '#C46A2B' : '#FFFDF7';
+    const hot = r.item.k === 'photo' || r.item.k === 'games' || r.item.k === 'rps' || r.item.k.startsWith('g:');
+    ctx.fillStyle = r.item.off ? '#D9D2C4' : hot ? '#C46A2B' : '#FFFDF7';
     ctx.beginPath(); ctx.roundRect(-r.w / 2, -r.h / 2, r.w, r.h, 15); ctx.fill();
     ctx.strokeStyle = '#17140F33'; ctx.lineWidth = 1; ctx.stroke();
-    ctx.fillStyle = r.item.off ? '#8A8276' : r.item.k === 'photo' || r.item.k === 'rps' ? '#FFFFFF' : '#17140F';
+    ctx.fillStyle = r.item.off ? '#8A8276' : hot ? '#FFFFFF' : '#17140F';
     ctx.font = '700 13px Quicksand, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(r.item.label, 0, 5);
     ctx.restore();
   }
@@ -579,9 +600,51 @@ function doRadial(k: string) {
     me.emo = k; me.emoAt = now(); net.emo(k as EmoteKind);
     if (k === 'cheers') { sayOn(me, me.seat !== null ? 'Một, hai, ba, dô!' : 'Dô!'); burst(me.x + 20, me.y - 70, 12); }
     if (k === 'laugh') sayOn(me, 'Haha');
-  } else if (k === 'rps') startRps();
+  } else if (k === 'games') radial = { at: now(), items: radialItems(true) };
+  else if (k === 'back') radial = { at: now(), items: radialItems() };
+  else if (k === 'regame') overlay.reopen();
+  else if (k.startsWith('g:')) startGame(k.slice(2) as GameKind);
+  else if (k === 'rps') startRps();
   else if (k === 'photo') startPhoto();
   else if (k === 'bill') openBill();
+}
+
+// ---------- table games (bầu cua, caro, nối từ, air hockey)
+let clockOffset = 0, gameTable = -1;
+let local: LocalGame | null = null;
+const gctx = {
+  get me() { return net.online ? myId : 'me'; },
+  nameOf: (id: string) => (id === 'me' || id === myId ? `${me.n} (bạn)` : nameOf(id)),
+  colorOf: (id: string) => (id === 'staff' ? staff.c : actorOf(id)?.c ?? '#888'),
+  act: (a: unknown) => { if (local) local.act('me', a); else net.gameAct(a); },
+  serverNow: () => (local ? Date.now() : Date.now() + clockOffset),
+};
+const overlay = new GameOverlay(gctx, (s: BaseState) => {
+  const title = GAME_TITLE[s.kind];
+  if (!s.winner) { sayOn(staff, `${title}: hòa!`); return; }
+  const a = s.winner === 'staff' ? null : actorOf(s.winner);
+  if (a) { a.jumpAt = now(); burst(a.x, a.y - 60); sayOn(a, 'Yeah! Thắng rồi!'); }
+  sayOn(staff, `${gctx.nameOf(s.winner).replace(' (bạn)', '')} thắng ${title.toLowerCase()}!`);
+}, (s) => {
+  // Closing a 2-player game you're in counts as giving up; offline games just stop.
+  if (!s || s.over) return;
+  const mine = s.players.includes(gctx.me);
+  if (mine && (s.kind === 'caro' || s.kind === 'hockey')) gctx.act({ quit: true });
+  else if (local) { local.stop(); local = null; overlay.close(); }
+});
+function startGame(kind: GameKind) {
+  if (me.seat === null) { sayOn(staff, 'Ngồi vào bàn rồi mới chơi được nha!'); return; }
+  if (net.online) { net.gameStart(kind); return; }
+  if (local) return;
+  const eng = ENGINES[kind];
+  let players = tablemates();
+  if (players.length < eng.minPlayers) players.push('staff'); // offline: the staff joins so you can try it
+  players = players.slice(0, eng.maxPlayers);
+  local = new LocalGame(kind, players, players.filter((p) => p !== 'me'), (s) => {
+    if (!s) { overlay.close(); local = null; return; }
+    overlay.show(s);
+  });
+  sayOn(staff, kind === 'baucua' ? 'Bầu cua cá cọp đây! Đặt đi đặt đi!' : `Chơi ${GAME_TITLE[kind].toLowerCase()} nha!`);
 }
 
 // ---------- walking somewhere to do something

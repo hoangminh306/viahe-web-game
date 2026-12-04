@@ -9,6 +9,8 @@ import {
 } from '../../shared/protocol.ts';
 import { cleanText } from './filter.ts';
 import { resolve, isPick, PICK_MS, type RpsGame } from './rps.ts';
+import { ENGINES, isGameKind, type BaseState } from '../../shared/games/index.ts';
+import type { Engine } from '../../shared/games/types.ts';
 
 const PORT = Number(process.env.PORT ?? 2567);
 const TICK_MS = 100;
@@ -38,7 +40,10 @@ interface Room {
   rps: Map<number, RpsGame>; // one game per table
   shoots: Map<number, PhotoSession>; // one photo per table at a time
   photos: Photo[]; // newest last, room-only, kept in memory
+  games: Map<number, TableGame>; // bầu cua / caro / nối từ / air hockey, one per table
 }
+
+interface TableGame { table: number; eng: Engine<BaseState>; s: BaseState; sentV: number; sentAt: number; endedAt: number }
 
 const rooms = new Map<string, Room>();
 const allClients = new Set<Client>();
@@ -124,7 +129,7 @@ function handle(c: Client, msg: ClientMsg) {
       if (!name) return send(c.ws, { t: 'error', code: 'bad_name' });
       leave(c);
       let room = rooms.get(code);
-      if (!room) { room = { code, clients: new Set(), host: null, weather: null, dirty: true, rps: new Map(), shoots: new Map(), photos: [] }; rooms.set(code, room); }
+      if (!room) { room = { code, clients: new Set(), host: null, weather: null, dirty: true, rps: new Map(), shoots: new Map(), photos: [], games: new Map() }; rooms.set(code, room); }
       if (room.clients.size >= MAX_PLAYERS_PER_ROOM) return send(c.ws, { t: 'error', code: 'full' });
       s.n = name;
       s.c = COLOR_RE.test(msg.c) ? msg.c : '#C46A2B';
@@ -175,7 +180,7 @@ function handle(c: Client, msg: ClientMsg) {
       if (!room) return;
       const table = tableOf(s.seat);
       if (table < 0) return send(c.ws, { t: 'error', code: 'rps_not_seated' });
-      if (room.rps.has(table)) return send(c.ws, { t: 'error', code: 'rps_busy' });
+      if (room.rps.has(table) || room.games.has(table)) return send(c.ws, { t: 'error', code: 'rps_busy' });
       const ids = [...room.clients].filter((o) => tableOf(o.state.seat) === table).map((o) => o.state.id);
       if (ids.length < 2) return send(c.ws, { t: 'error', code: 'rps_alone' });
       const game: RpsGame = { table, ids, picks: new Map(), round: 0, timer: null, open: false };
@@ -227,6 +232,30 @@ function handle(c: Client, msg: ClientMsg) {
       for (const o of room.clients) if (o !== c) send(o.ws, { t: 'voice', id: s.id, audio: msg.audio, text, ms });
       return;
     }
+    case 'game_start': {
+      const room = c.room;
+      if (!room || !isGameKind(msg.kind)) return;
+      const table = tableOf(s.seat);
+      if (table < 0) return send(c.ws, { t: 'error', code: 'game_not_seated' });
+      if (room.games.has(table) || room.rps.has(table)) return send(c.ws, { t: 'error', code: 'game_busy' });
+      const eng = ENGINES[msg.kind];
+      const others = [...room.clients].filter((o) => o !== c && tableOf(o.state.seat) === table).map((o) => o.state.id);
+      const players = [s.id, ...others].slice(0, eng.maxPlayers);
+      if (players.length < eng.minPlayers) return send(c.ws, { t: 'error', code: 'game_need_more' });
+      const g: TableGame = { table, eng, s: eng.init(players, Date.now()), sentV: -1, sentAt: 0, endedAt: 0 };
+      room.games.set(table, g);
+      sendGame(room, g);
+      return;
+    }
+    case 'game_act': {
+      const room = c.room;
+      if (!room) return;
+      const g = room.games.get(tableOf(s.seat)) ?? [...room.games.values()].find((x) => x.s.players.includes(s.id));
+      if (!g || !g.s.players.includes(s.id)) return;
+      g.eng.act(g.s, s.id, msg.a, Date.now());
+      if (!g.eng.hz) sendGame(room, g);
+      return;
+    }
     case 'weather': {
       // Only the host's weather counts: the café follows the host's city.
       if (!c.room || c.room.host !== c || !msg.w) return;
@@ -259,6 +288,36 @@ wss.on('connection', (ws) => {
   allClients.add(c);
   ws.on('close', () => { leave(c); allClients.delete(c); });
 });
+
+function sendGame(room: Room, g: TableGame) {
+  if (g.s.v === g.sentV) return;
+  g.sentV = g.s.v; g.sentAt = Date.now();
+  broadcast(room, { t: 'game', table: g.table, state: g.s, now: Date.now() });
+}
+
+// Table games tick at 60 Hz; a finished game stays on screen 6 s, then is cleared.
+let lastGameTick = Date.now();
+setInterval(() => {
+  const now = Date.now(), dt = Math.min(0.05, (now - lastGameTick) / 1000);
+  lastGameTick = now;
+  for (const room of rooms.values()) {
+    for (const g of room.games.values()) {
+      if (!g.s.over) {
+        const here = new Set([...room.clients].map((c) => c.state.id));
+        const gone = g.s.players.filter((p) => !here.has(p));
+        if (gone.length && g.eng.maxPlayers === 2) { g.s.over = true; g.s.winner = g.s.players.find((p) => here.has(p)) ?? null; g.s.v++; }
+        g.eng.tick(g.s, now, dt);
+      }
+      if (g.s.over) {
+        if (!g.endedAt) g.endedAt = now;
+        sendGame(room, g);
+        if (now - g.endedAt > 6000) { room.games.delete(g.table); broadcast(room, { t: 'game', table: g.table, state: null, now: Date.now() }); }
+        continue;
+      }
+      if (!g.eng.hz || now - g.sentAt >= 1000 / g.eng.hz) sendGame(room, g);
+    }
+  }
+}, 1000 / 60);
 
 // Snapshots at 10 Hz, only for rooms that changed.
 setInterval(() => {
