@@ -9,6 +9,8 @@ const $ = (id: string) => document.getElementById(id)!;
 // ---------- capture
 interface Seg { send(i: { image: HTMLCanvasElement }): Promise<void>; onResults(cb: (r: { segmentationMask: CanvasImageSource }) => void): void; setOptions(o: object): void }
 let segPromise: Promise<Seg | null> | null = null;
+// Start downloading the background-removal model early (it is several MB) so the photo isn't late.
+export const preloadSegmenter = () => { void loadSegmenter(); };
 function loadSegmenter(): Promise<Seg | null> {
   if (segPromise) return segPromise;
   segPromise = new Promise((resolve) => {
@@ -33,7 +35,7 @@ async function cutOut(frame: HTMLCanvasElement): Promise<HTMLCanvasElement> {
   const out = document.createElement('canvas');
   out.width = frame.width; out.height = frame.height;
   const o = out.getContext('2d')!;
-  const seg = await Promise.race([loadSegmenter(), new Promise<null>((r) => setTimeout(() => r(null), 8000))]);
+  const seg = await Promise.race([loadSegmenter(), new Promise<null>((r) => setTimeout(() => r(null), 20000))]);
   let masked = false;
   if (seg) {
     try {
@@ -83,7 +85,19 @@ function trimAndShrink(c: HTMLCanvasElement): HTMLCanvasElement {
   return r;
 }
 
+// WebP keeps transparency and is small; Safari can't encode WebP and gives PNG, so shrink until it fits.
 function encode(c: HTMLCanvasElement): string | null {
+  let cur = c;
+  for (let round = 0; round < 6; round++) {
+    const url = encodeOnce(cur);
+    if (url) return url;
+    const s = document.createElement('canvas'); s.width = Math.round(cur.width * 0.8); s.height = Math.round(cur.height * 0.8);
+    s.getContext('2d')!.drawImage(cur, 0, 0, s.width, s.height);
+    cur = s;
+  }
+  return null;
+}
+function encodeOnce(c: HTMLCanvasElement): string | null {
   for (const q of [0.82, 0.7, 0.55, 0.4]) {
     const url = c.toDataURL('image/webp', q);
     if (url.startsWith('data:image/webp') && url.length <= PHOTO_IMG_MAX) return url;

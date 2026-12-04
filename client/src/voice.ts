@@ -64,6 +64,31 @@ export class PushToTalk {
   }
 }
 
-export function play(audio: string) {
-  try { const a = new Audio(audio); a.play().catch(() => { /* autoplay blocked until the page is clicked */ }); } catch { /* ignore */ }
+// Browsers only let a page make sound after the person has touched it, so one AudioContext is
+// unlocked on the first tap/click/key and reused for every clip.
+let ac: AudioContext | null = null;
+let pending: string | null = null;
+function unlock() {
+  try {
+    ac ??= new (window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
+    if (ac.state === 'suspended') void ac.resume();
+    // iOS needs a sound started inside the gesture: play one silent sample.
+    const b = ac.createBuffer(1, 1, 22050), s = ac.createBufferSource(); s.buffer = b; s.connect(ac.destination); s.start(0);
+  } catch { /* no Web Audio */ }
+  if (pending) { const p = pending; pending = null; void play(p); }
+}
+for (const ev of ['pointerdown', 'keydown', 'touchend']) window.addEventListener(ev, unlock, { capture: true, passive: true });
+export const audioReady = () => !!ac && ac.state === 'running';
+
+// Resolves false when the sound could not start yet (the clip then plays on the next tap).
+export async function play(audio: string): Promise<boolean> {
+  if (ac && ac.state === 'running') {
+    try {
+      const buf = await (await fetch(audio)).arrayBuffer();
+      const decoded = await ac.decodeAudioData(buf);
+      const src = ac.createBufferSource(); src.buffer = decoded; src.connect(ac.destination); src.start();
+      return true;
+    } catch { /* fall back to an <audio> element below (e.g. a format Web Audio can't decode) */ }
+  }
+  try { await new Audio(audio).play(); return true; } catch { pending = audio; return false; }
 }

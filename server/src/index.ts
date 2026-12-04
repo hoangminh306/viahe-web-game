@@ -25,7 +25,7 @@ interface Client {
 }
 
 interface PhotoSession { id: string; table: number; ids: string[]; parts: Map<string, string | null>; timer: NodeJS.Timeout }
-const PHOTO_WAIT_MS = PHOTO_COUNTDOWN_MS + 12000; // countdown + time to allow the camera
+const PHOTO_WAIT_MS = PHOTO_COUNTDOWN_MS + 40000; // countdown + permission prompt + first-time model download
 const PHOTOS_KEPT = 8;
 const IMG_RE = /^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/=]+$/;
 

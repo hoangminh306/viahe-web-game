@@ -66,7 +66,7 @@ export type ServerMsg =
 
 export interface PhotoPart { id: string; n: string; c: string; seat: number | null; dr: number | null; img: string | null }
 export interface Photo { id: string; table: number; at: number; parts: PhotoPart[] }
-export const PHOTO_IMG_MAX = 70000; // chars of a data: URL (one cut-out selfie)
+export const PHOTO_IMG_MAX = 150000; // chars of a data: URL (one cut-out selfie)
 export const PHOTO_COUNTDOWN_MS = 3000;
 
 export const SEATS_PER_TABLE = 4;

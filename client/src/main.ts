@@ -13,7 +13,7 @@ import { QUE, drawQue, renderQueCard, drawCards, meaning, SUITS, RANKS, POSITION
 import { RpsPanel, resolveLocal, randomPick, PICK_MS } from './games/rps';
 import { drawHandBadge } from './draw/hands';
 import { ALTAR, TELLER, drawAltar, drawTeller, drawShake, burst, drawBits } from './draw/spots';
-import { snapSelfie, renderPhoto } from './games/photo';
+import { snapSelfie, renderPhoto, preloadSegmenter } from './games/photo';
 import { ensurePermission } from './permission';
 import { PushToTalk, play } from './voice';
 import { EMOJI, isEmoji, drawEmoji, drawTalking, EMOJI_MS } from './draw/emoji';
@@ -145,7 +145,7 @@ const net = new Net(serverUrl, {
   voice(id, audio, text, ms) {
     const a = peers.get(id);
     if (!a) return;
-    play(audio);
+    play(audio).then((ok) => { if (!ok) sayOn(staff, 'Bấm vào màn hình một cái để nghe tiếng bạn bè nha!'); });
     a.talkUntil = now() + ms;
     sayOn(a, text || '🎤 …');
   },
@@ -335,7 +335,7 @@ cv.addEventListener('pointerdown', (e) => {
     if (hit) { if (hit.item.off) sayOn(staff, 'Cần ít nhất 2 người ngồi cùng bàn mới oẳn tù tì được nha!'); else doRadial(hit.item.k); return; }
   }
   const headY = (isSitting(me) ? me.y - 10 : me.y) - 44;
-  if (Math.abs(p.x - me.x) < 20 && p.y > headY - 20 && p.y < me.y + 6) { radial = { at: now(), items: radialItems() }; return; }
+  if (Math.abs(p.x - me.x) < 20 && p.y > headY - 20 && p.y < me.y + 6) { radial = { at: now(), items: radialItems() }; if (me.seat !== null) preloadSegmenter(); return; }
   if (Math.abs(p.x - ALTAR.x) < 30 && p.y > ALTAR.y - 70 && p.y < ALTAR.y + 10) { goDo('xam', ALTAR.x + 34, ALTAR.y + 22); return; }
   if (Math.abs(p.x - TELLER.x + 10) < 45 && p.y > TELLER.y - 80 && p.y < TELLER.y + 10) { goDo('bai', TELLER.x - 52, TELLER.y + 26); return; }
   if (lion && Math.abs(p.x - lion.x) < 70 && p.y > LION_Y - 90 && p.y < LION_Y + 10) {
@@ -658,6 +658,7 @@ async function photoCall(session: string, ids: string[], ms: number, local = fal
   sayOn(staff, 'Nhìn vô đây nè, cười lên!');
   if (!ids.includes(meKey) || photoBusy) return;
   photoBusy = true;
+  preloadSegmenter();
   const allowed = await ensurePermission('camera');
   const img = await snapSelfie(ms, allowed);
   photoBusy = false;
