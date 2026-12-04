@@ -1,6 +1,6 @@
 // Tết season: dates, countdown, and the café's Tết decorations.
 import { SHOP, BRAND } from './config';
-import { type Ctx, circle, rand, FONT } from './draw/util';
+import { type Ctx, rr, circle, rand, FONT } from './draw/util';
 
 // Mùng 1 Tết (Lunar New Year's day) for upcoming years.
 const TET: Record<number, string> = { 2027: '2027-02-06', 2028: '2028-01-26', 2029: '2029-02-13', 2030: '2030-02-03', 2031: '2031-01-23' };
@@ -115,4 +115,68 @@ export function drawTetFront(ctx: Ctx, dt: number, dark: number, t: number) {
     ctx.globalCompositeOperation = 'source-over';
   }
   void BRAND;
+}
+
+// ---------- múa lân: a troupe walks along the curb, stops to dance in front of VIAHE
+export interface Lion { x: number; danceLeft: number; danced: boolean; say: string; sayAt: number; bowAt: number }
+export const LION_Y = 436;
+export const newLion = (): Lion => ({ x: 1100, danceLeft: 8, danced: false, say: '', sayAt: -1e9, bowAt: -1e9 });
+
+// Returns false once the troupe has left the screen.
+export function updateLion(l: Lion, dt: number): boolean {
+  const stopX = (SHOP.x0 + SHOP.x1) / 2;
+  if (!l.danced && l.x <= stopX) { l.danceLeft -= dt; if (l.danceLeft <= 0) l.danced = true; }
+  else l.x -= 42 * dt;
+  return l.x > -260;
+}
+export const lionDancing = (l: Lion) => !l.danced && l.x <= (SHOP.x0 + SHOP.x1) / 2;
+
+export function drawLion(ctx: Ctx, l: Lion, t: number, now: number) {
+  const x = l.x, y = LION_Y, dancing = lionDancing(l);
+  const bow = now - l.bowAt < 1500;
+  // drummer with a big drum on a cart, behind the lion
+  const dx = x + 120;
+  ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.beginPath(); ctx.ellipse(dx, y + 2, 34, 6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#151515'; circle(ctx, dx - 18, y - 6, 7); ctx.fill(); circle(ctx, dx + 18, y - 6, 7); ctx.fill();
+  ctx.fillStyle = '#C8231F'; ctx.beginPath(); ctx.ellipse(dx, y - 30, 22, 20, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#F4E3B5'; ctx.beginPath(); ctx.ellipse(dx - 4, y - 30, 16, 18, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#F2C230'; for (let i = 0; i < 8; i++) { circle(ctx, dx + Math.cos(i) * 20, y - 30 + Math.sin(i) * 18, 1.8); ctx.fill(); }
+  const hit = Math.sin(t * 14) > 0;
+  ctx.strokeStyle = '#5A3A22'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(dx + 30, y - 52); ctx.lineTo(dx + 10, hit ? y - 34 : y - 46); ctx.stroke();
+  // lion body: cloth draped over two dancers
+  const lift = dancing ? Math.max(0, Math.sin(t * 3.2)) * 26 : Math.abs(Math.sin(t * 6)) * 4;
+  const headX = x - 10, headY = y - 54 - lift + (bow ? 16 : 0);
+  ctx.fillStyle = '#F4EEDC';
+  for (const lx of [x - 14, x - 2, x + 46, x + 58]) ctx.fillRect(lx, y - 16, 6, 16);
+  ctx.fillStyle = '#C8231F';
+  ctx.beginPath(); ctx.moveTo(headX + 10, headY + 6); ctx.quadraticCurveTo(x + 30, y - 52 - lift * 0.4, x + 72, y - 30); ctx.lineTo(x + 72, y - 14); ctx.lineTo(x - 4, y - 14); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#F2C230'; for (let i = 0; i < 12; i++) ctx.fillRect(x - 4 + i * 6.4, y - 16, 4, 6); // fringe
+  ctx.fillStyle = '#F2C230'; for (let i = 0; i < 6; i++) { circle(ctx, x + 10 + i * 10, y - 34 - lift * 0.3 + (i % 2) * 6, 3); ctx.fill(); }
+  // tail
+  ctx.strokeStyle = '#F2C230'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(x + 72, y - 26); ctx.quadraticCurveTo(x + 90, y - 40 + Math.sin(t * 8) * 6, x + 84, y - 52); ctx.stroke();
+  // head
+  ctx.save(); ctx.translate(headX, headY); ctx.rotate(dancing ? Math.sin(t * 3.2) * 0.25 : 0);
+  ctx.fillStyle = '#D8231F'; rr(ctx, -26, -24, 50, 44, 16); ctx.fill();
+  ctx.fillStyle = '#F2C230'; rr(ctx, -26, -24, 50, 10, 8); ctx.fill();
+  ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.moveTo(-6, -24); ctx.lineTo(-2, -38); ctx.lineTo(2, -24); ctx.fill(); // horn
+  const blink = (t % 3) < 0.15;
+  ctx.fillStyle = '#FFFFFF'; circle(ctx, -12, -6, 8); ctx.fill(); circle(ctx, 8, -6, 8); ctx.fill();
+  ctx.fillStyle = '#17140F'; if (blink) { ctx.fillRect(-18, -6, 12, 2); ctx.fillRect(2, -6, 12, 2); } else { circle(ctx, -10, -5, 4); ctx.fill(); circle(ctx, 10, -5, 4); ctx.fill(); }
+  const mouth = dancing ? 4 + Math.abs(Math.sin(t * 6)) * 8 : 4;
+  ctx.fillStyle = '#7A1010'; rr(ctx, -18, 8, 36, mouth, 4); ctx.fill();
+  ctx.fillStyle = '#FFFFFF'; for (let i = 0; i < 5; i++) ctx.fillRect(-16 + i * 7, 8, 4, 3);
+  ctx.fillStyle = '#F4F4F4'; for (let i = 0; i < 7; i++) { circle(ctx, -26 + i * 8.5, 20, 5); ctx.fill(); } // beard
+  ctx.restore();
+  // Ông Địa leading with a fan
+  const ox = x - 78;
+  ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.beginPath(); ctx.ellipse(ox, y + 1, 16, 5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#2B2620'; ctx.fillRect(ox - 8, y - 12, 6, 12); ctx.fillRect(ox + 2, y - 12, 6, 12);
+  ctx.fillStyle = '#F2C230'; ctx.beginPath(); ctx.ellipse(ox, y - 26, 16, 16, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#F2C9A0'; ctx.beginPath(); ctx.ellipse(ox, y - 24, 9, 10, 0, 0, Math.PI * 2); ctx.fill(); // belly
+  ctx.fillStyle = '#F7B9A6'; circle(ctx, ox, y - 52, 15); ctx.fill();
+  ctx.strokeStyle = '#7A1010'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(ox, y - 50, 8, 0.2, Math.PI - 0.2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(ox - 5, y - 56, 3, Math.PI, 0); ctx.stroke(); ctx.beginPath(); ctx.arc(ox + 5, y - 56, 3, Math.PI, 0); ctx.stroke();
+  ctx.save(); ctx.translate(ox + 16, y - 36); ctx.rotate(Math.sin(t * 5) * 0.6);
+  ctx.fillStyle = '#E9D9A6'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 16, -2.4, -0.7); ctx.closePath(); ctx.fill();
+  ctx.restore();
 }

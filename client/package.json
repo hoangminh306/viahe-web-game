@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
+    "dev": "node scripts/copy-mediapipe.mjs && vite",
+    "build": "node scripts/copy-mediapipe.mjs && vite build",
     "build:preview": "vite build --mode preview",
     "typecheck": "tsc --noEmit"
   },
@@ -12,5 +12,8 @@
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
     "vite-plugin-singlefile": "^2.3.4"
+  },
+  "dependencies": {
+    "@mediapipe/selfie_segmentation": "^0.1.1675465747"
   }
 }

@@ -2,9 +2,9 @@
 import { type Ctx, rr, circle, ellipse, shadow, FONT } from './util';
 import { drawPerson } from './people';
 
-export type VendorKind = 'kem' | 'bap' | 'banhmi' | 'che' | 'xoi' | 'banhtrang' | 'veso';
+export type VendorKind = 'kem' | 'bap' | 'banhmi' | 'che' | 'xoi' | 'banhtrang' | 'veso' | 'hoatet';
 
-export interface VendorDef { kind: VendorKind; call: string; buy: string; reply: string; speed: number }
+export interface VendorDef { kind: VendorKind; call: string; buy: string; reply: string; speed: number; tetOnly?: boolean }
 export const VENDORS: VendorDef[] = [
   { kind: 'kem', call: 'Kem đây, kem mát lạnh đây! Ting ting!', buy: 'Cho con một cây kem dừa!', reply: 'Kem dừa của con nè!', speed: 34 },
   { kind: 'bap', call: 'Bắp xào bơ nóng hổi đây!', buy: 'Cho con một ly bắp xào!', reply: 'Bắp xào thêm bơ nha con!', speed: 30 },
@@ -13,6 +13,7 @@ export const VENDORS: VendorDef[] = [
   { kind: 'xoi', call: 'Xôi nóng, xôi đây!', buy: 'Cho con một gói xôi mặn!', reply: 'Xôi mặn đây con!', speed: 26 },
   { kind: 'banhtrang', call: 'Bánh tráng trộn đây!', buy: 'Cho con một bịch bánh tráng trộn!', reply: 'Có ngay, cay nhiều hông?', speed: 44 },
   { kind: 'veso', call: 'Vé số đây, vé số chiều nay đây!', buy: 'Cho con một tờ vé số!', reply: 'Trúng nhớ khao cô nha!', speed: 24 },
+  { kind: 'hoatet', call: 'Mai vàng, đào hồng, cúc vàng chưng Tết đây!', buy: 'Cho con một chậu cúc vàng!', reply: 'Chưng Tết đẹp nha con, năm mới phát tài!', speed: 26, tetOnly: true },
 ];
 
 const wheel = (ctx: Ctx, x: number, y: number, r: number) => {
@@ -112,6 +113,23 @@ export function drawVendor(ctx: Ctx, kind: VendorKind, x: number, y: number, t: 
       ctx.fillStyle = '#C8342C'; for (let i = 0; i < 6; i++) { circle(ctx, x + 12 + i * 5, y - 47, 1.6); ctx.fill(); }
       label(ctx, 'BÁNH TRÁNG', x + 44, y - 66, 66, '#E89A3C', '#fff');
       drawPerson(ctx, { x: x - 6, y: y - 14, shirt: '#B23A48', hat: 'cap', walking: false, sitting: true, facing: -1 }, t);
+      break;
+    }
+    case 'hoatet': {
+      // bicycle piled high with mai and đào branches and pots of yellow cúc
+      shadow(ctx, x, y + 2, 44, 5);
+      ctx.strokeStyle = '#222'; ctx.lineWidth = 2.5;
+      circle(ctx, x - 26, y - 12, 12); ctx.stroke(); circle(ctx, x + 26, y - 12, 12); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x - 26, y - 12); ctx.lineTo(x - 6, y - 30); ctx.lineTo(x + 16, y - 30); ctx.lineTo(x + 26, y - 12); ctx.stroke();
+      ctx.fillStyle = '#8C6A3A'; ctx.fillRect(x + 2, y - 34, 42, 5);
+      ctx.strokeStyle = '#5A3A22'; ctx.lineWidth = 2;
+      const twigs: [number, number, string][] = [[x + 10, -78, '#F2C230'], [x + 22, -92, '#F4A6C0'], [x + 34, -80, '#F2C230'], [x + 44, -70, '#F4A6C0']];
+      for (const [bx, top, col] of twigs) {
+        ctx.beginPath(); ctx.moveTo(bx, y - 34); ctx.lineTo(bx + Math.sin(bx) * 6, y + top); ctx.stroke();
+        ctx.fillStyle = col; for (let i = 0; i < 9; i++) { circle(ctx, bx + Math.sin(bx) * 6 * (i / 9) + ((i * 7) % 9) - 4, y - 38 + (top + 4) * (i / 9) + ((i * 5) % 7) - 3, 3); ctx.fill(); }
+      }
+      for (const px of [x + 8, x + 26, x + 42]) { ctx.fillStyle = '#7A3A1C'; ctx.fillRect(px - 6, y - 44, 12, 10); ctx.fillStyle = '#F2C230'; circle(ctx, px, y - 48, 7); ctx.fill(); }
+      drawPerson(ctx, { x: x - 10, y: y - 14, shirt: '#C8231F', hat: 'non', sitting: true }, t);
       break;
     }
     case 'veso': {

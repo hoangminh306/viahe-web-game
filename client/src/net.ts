@@ -1,6 +1,6 @@
 // WebSocket client for the VIAHE server, with automatic reconnect.
 // When no server URL is configured (e.g. the single-file preview) the game runs offline with NPCs only.
-import type { ClientMsg, ServerMsg, PlayerState, RoomWeather, EmoteKind, RpsPick } from '../../shared/protocol';
+import type { ClientMsg, ServerMsg, PlayerState, RoomWeather, EmoteKind, RpsPick, Photo } from '../../shared/protocol';
 
 export type NetStatus = 'offline' | 'connecting' | 'online';
 
@@ -12,7 +12,10 @@ export interface NetHandlers {
   error(code: string): void;
   status(s: NetStatus): void;
   rpsRound(table: number, ids: string[], ms: number, round: number): void;
-  rpsResult(table: number, picks: Record<string, RpsPick>, losers: string[], payer: string | null, draw: boolean): void;
+  rpsResult(table: number, picks: Record<string, RpsPick>, winners: string[], champion: string | null, draw: boolean): void;
+  photoCall(session: string, table: number, ids: string[], ms: number): void;
+  photo(p: Photo): void;
+  photos(list: Photo[]): void;
 }
 
 export class Net {
@@ -51,7 +54,10 @@ export class Net {
       else if (m.t === 'emo') this.h.emo(m.id, m.k);
       else if (m.t === 'error') this.h.error(m.code);
       else if (m.t === 'rps_round') this.h.rpsRound(m.table, m.ids, m.ms, m.round);
-      else if (m.t === 'rps_result') this.h.rpsResult(m.table, m.picks, m.losers, m.payer, m.draw);
+      else if (m.t === 'rps_result') this.h.rpsResult(m.table, m.picks, m.winners, m.champion, m.draw);
+      else if (m.t === 'photo_call') this.h.photoCall(m.session, m.table, m.ids, m.ms);
+      else if (m.t === 'photo') this.h.photo(m.photo);
+      else if (m.t === 'photos') this.h.photos(m.list);
     };
     ws.onclose = () => {
       if (this.ws !== ws) return;
@@ -81,5 +87,7 @@ export class Net {
   weather(w: RoomWeather) { this.send({ t: 'weather', w }); }
   rpsStart() { this.send({ t: 'rps_start' }); }
   rpsPick(pick: RpsPick) { this.send({ t: 'rps_pick', pick }); }
+  photoStart() { this.send({ t: 'photo_start' }); }
+  photoPart(session: string, img: string | null) { this.send({ t: 'photo_part', session, img }); }
   get online() { return this.status === 'online'; }
 }

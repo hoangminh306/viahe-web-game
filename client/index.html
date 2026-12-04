@@ -15,16 +15,13 @@
 </header>
 <div class="stage">
   <canvas id="cv" aria-label="Quán cà phê vỉa hè VIAHE trên một con phố Việt Nam"></canvas>
-  <p class="note" id="hint">Bấm xuống vỉa hè để đi, bấm vào ghế để ngồi, bấm quầy để gọi món, bấm người bán rong để mua.</p>
+  <p class="note" id="hint">Bấm vỉa hè để đi · bấm ghế để ngồi · bấm quầy để gọi món · <b>bấm vào nhân vật của bạn</b> để vẫy tay, cụng ly, oẳn tù tì, chụp hình · bàn thờ nhỏ để xin xăm · cô ngồi góc phải để bói bài.</p>
 </div>
 
 <section class="ctl">
   <div class="panel">
-    <p class="lbl">Nói chuyện và tương tác</p>
+    <p class="lbl">Nói chuyện</p>
     <form class="row" id="chatf"><input id="msg" maxlength="80" placeholder="Nói gì đó với cả quán…" autocomplete="off"><button class="btn pri" type="submit">Gửi</button></form>
-    <div class="row mt"><button class="btn" type="button" data-emo="wave">Vẫy tay</button><button class="btn" type="button" data-emo="cheers">Cụng ly</button><button class="btn" type="button" data-emo="laugh">Cười</button><button class="btn" type="button" id="billb" disabled>Tính tiền</button></div>
-    <p class="lbl mt">Trò chơi</p>
-    <div class="row"><button class="btn" type="button" id="xamb">Xin xăm</button><button class="btn" type="button" id="rpsb">Oẳn tù tì ai trả tiền</button><button class="btn" type="button" id="baib">Bói bài</button></div>
   </div>
   <div class="panel">
     <p class="lbl">Phòng của bạn</p>
@@ -38,6 +35,7 @@
     </div>
   </div>
 </section>
+<section class="wall" id="wall" hidden><p class="lbl">Ảnh của phòng</p><div class="thumbs" id="thumbs"></div></section>
 
 <div class="ov" id="hello"><div class="dlg">
   <h2>Ghé VIAHE ngồi chút nha</h2><p>Bạn tên gì, mặc áo màu gì?</p>
@@ -53,22 +51,29 @@
   <div class="row"><button class="btn pri" type="button" id="donb">Ủng hộ quán</button><button class="btn" type="button" id="freeb">Không, cảm ơn</button></div>
   <p id="billn" class="mt"></p>
 </div></div>
-<div class="ov" id="xamov"><div class="dlg tetdlg">
-  <h2>Xin xăm đầu năm</h2><p id="xamp">Thành tâm nghĩ điều mình mong, rồi lắc ống xăm.</p>
-  <div class="ongxam" id="ongxam" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
-  <div id="xamres" hidden><canvas id="xamcv" width="600" height="820"></canvas></div>
-  <div class="row mt"><button class="btn pri" type="button" id="lacb">Lắc ống xăm</button><a class="btn" id="xamsave" hidden download="que-xam-viahe.png">Lưu ảnh</a><button class="btn" type="button" data-close>Đóng</button></div>
-  <p class="small">Mỗi ngày xin một quẻ. Chỉ để giải trí.</p>
+<div class="ov" id="xamov"><div class="dlg tetdlg reveal">
+  <button class="x" type="button" data-close aria-label="Đóng">×</button>
+  <canvas id="xamcv" width="600" height="820"></canvas>
+  <div class="row mt"><a class="btn pri" id="xamsave" download="que-xam-viahe.png">Lưu ảnh</a><span class="small">Mỗi ngày một quẻ · chỉ để giải trí</span></div>
 </div></div>
-<div class="ov" id="baiov"><div class="dlg">
-  <h2>Bói bài Tây</h2><p>Bấm lật từng lá. Chỉ để giải trí.</p>
+<div class="ov" id="baiov"><div class="dlg reveal">
+  <button class="x" type="button" data-close aria-label="Đóng">×</button>
+  <h2>Cô bói cho nè</h2><p class="small">Chỉ để giải trí</p>
   <div class="cards" id="cards"></div>
-  <div class="row mt"><button class="btn pri" type="button" id="xaob">Xào bài lại</button><button class="btn" type="button" data-close>Đóng</button></div>
 </div></div>
-<div class="ov light" id="rpsov"><div class="dlg">
-  <h2>Oẳn tù tì!</h2><p id="rpsnote"></p>
+<div class="ov light" id="rpsov"><div class="dlg rpsdlg">
+  <h2 class="chant" id="rpschant">Oẳn…</h2><p id="rpsnote" class="small"></p>
   <div class="bar"><span id="rpsbar"></span></div>
-  <div class="row rps"><button class="btn" type="button" data-rps="keo">Kéo</button><button class="btn" type="button" data-rps="bua">Búa</button><button class="btn" type="button" data-rps="bao">Bao</button></div>
+  <div class="rps"><button type="button" data-rps="keo"><img alt=""><span>Kéo</span></button><button type="button" data-rps="bua"><img alt=""><span>Búa</span></button><button type="button" data-rps="bao"><img alt=""><span>Bao</span></button></div>
+</div></div>
+<div class="ov" id="photoov"><div class="dlg camdlg">
+  <div class="cam"><video id="pvideo" playsinline muted></video><div class="pnum" id="pnum"></div></div>
+  <p id="pmsg" class="small"></p>
+</div></div>
+<div class="ov" id="viewov"><div class="dlg reveal photodlg">
+  <button class="x" type="button" data-close aria-label="Đóng">×</button>
+  <img id="viewimg" alt="Ảnh chụp chung ở VIAHE">
+  <div class="row mt"><a class="btn pri" id="viewsave" download="anh-viahe.jpg">Lưu ảnh</a></div>
 </div></div>
 <script type="module" src="/src/main.ts"></script>
 </body>

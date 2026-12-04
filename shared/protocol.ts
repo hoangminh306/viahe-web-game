@@ -34,7 +34,9 @@ export type ClientMsg =
   | { t: 'emo'; k: EmoteKind }
   | { t: 'weather'; w: RoomWeather }
   | { t: 'rps_start' }
-  | { t: 'rps_pick'; pick: RpsPick };
+  | { t: 'rps_pick'; pick: RpsPick }
+  | { t: 'photo_start' }
+  | { t: 'photo_part'; session: string; img: string | null };
 
 export type RpsPick = 'keo' | 'bua' | 'bao';
 
@@ -47,11 +49,19 @@ export type ServerMsg =
   | { t: 'say'; id: string; text: string }
   | { t: 'emo'; id: string; k: EmoteKind }
   | { t: 'rps_round'; table: number; ids: string[]; ms: number; round: number }
-  | { t: 'rps_result'; table: number; picks: Record<string, RpsPick>; losers: string[]; payer: string | null; draw: boolean }
-  | { t: 'error'; code: 'full' | 'bad_room' | 'bad_name' | 'rate' | 'seat_taken' | 'rps_alone' | 'rps_busy' | 'rps_not_seated' };
+  | { t: 'rps_result'; table: number; picks: Record<string, RpsPick>; winners: string[]; champion: string | null; draw: boolean }
+  | { t: 'photo_call'; session: string; table: number; ids: string[]; ms: number }
+  | { t: 'photo'; photo: Photo }
+  | { t: 'photos'; list: Photo[] }
+  | { t: 'error'; code: 'full' | 'bad_room' | 'bad_name' | 'rate' | 'seat_taken' | 'rps_alone' | 'rps_busy' | 'rps_not_seated' | 'photo_busy' | 'photo_not_seated' };
+
+export interface PhotoPart { id: string; n: string; c: string; seat: number | null; dr: number | null; img: string | null }
+export interface Photo { id: string; table: number; at: number; parts: PhotoPart[] }
+export const PHOTO_IMG_MAX = 70000; // chars of a data: URL (one cut-out selfie)
+export const PHOTO_COUNTDOWN_MS = 3000;
 
 export const SEATS_PER_TABLE = 4;
-export const RPS_PICK_MS = 5000;
+export const RPS_PICK_MS = 3000;
 
 export const ROOM_RE = /^[a-z0-9][a-z0-9-]{2,29}$/;
 export const COLOR_RE = /^#[0-9a-fA-F]{6}$/;

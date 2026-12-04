@@ -8,10 +8,13 @@ import { drawTable, drawStool, drawCat, drawBike, type Bike } from './draw/props
 import { drawVendor, VENDORS, type VendorDef } from './draw/vendors';
 import { Net } from './net';
 import { fetchWeather, locate, simulated, darkness, type Place } from './weather';
-import { isTet, countdownText, drawTetBack, drawTetFront, type DecorMode } from './tet';
+import { isTet, countdownText, drawTetBack, drawTetFront, newLion, updateLion, drawLion, lionDancing, LION_Y, type DecorMode, type Lion } from './tet';
 import { QUE, drawQue, renderQueCard, drawCards, meaning, SUITS, RANKS, POSITIONS } from './games/fortune';
-import { RpsPanel, PICK_SAY, resolveLocal, randomPick, PICK_MS } from './games/rps';
-import type { RpsPick } from '../../shared/protocol';
+import { RpsPanel, resolveLocal, randomPick, PICK_MS } from './games/rps';
+import { drawHandBadge } from './draw/hands';
+import { ALTAR, TELLER, drawAltar, drawTeller, drawShake, burst, drawBits } from './draw/spots';
+import { snapSelfie, renderPhoto } from './games/photo';
+import { PHOTO_COUNTDOWN_MS, type RpsPick, type Photo, type PhotoPart } from '../../shared/protocol';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const store = {
@@ -36,6 +39,7 @@ interface Actor {
   say: string; sayAt: number; emo: string; emoAt: number;
   kind: 'me' | 'npc' | 'player';
   lines?: string[]; next?: number; hidden?: boolean;
+  jumpAt?: number; shakeAt?: number; pending?: 'xam' | 'bai' | null;
 }
 const actor = (o: Partial<Actor> & Pick<Actor, 'id' | 'n' | 'c' | 'kind'>): Actor => ({
   x: 560, y: 300, tx: 560, ty: 300, seat: null, goSeat: null, dr: null, say: '', sayAt: -1e9, emo: '', emoAt: -1e9, ...o,
@@ -51,6 +55,8 @@ bots.forEach((b, i) => (b.next = 2 + i * 3));
 const peers = new Map<string, Actor>();
 const staff = { x: COUNTER.x + COUNTER.w / 2, y: COUNTER.y + 10, say: '', sayAt: -1e9 };
 const cat = { x: 470, y: 304, heartAt: -1e9, say: '', sayAt: -1e9 };
+const teller = { x: TELLER.x, y: TELLER.y, say: '', sayAt: -1e9, n: 'Cô Sáu' };
+let lion: Lion | null = null, nextLion = 8;
 let bikes: Bike[] = [];
 let vendor: { def: VendorDef; x: number; y: number; say: string; sayAt: number; lastCall: number } | null = null;
 let nextVendor = 12, nextBike = 1;
@@ -119,20 +125,26 @@ const net = new Net(serverUrl, {
     if (code === 'full') sayOn(staff, 'Phòng này đủ 12 người rồi, bạn vào phòng khác nha!');
     if (code === 'seat_taken') { me.seat = null; me.goSeat = null; sayOn(staff, 'Ghế đó có người ngồi rồi nè!'); }
     if (code === 'rate') sayOn(staff, 'Từ từ thôi, nói chậm lại xíu nha!');
-    if (code === 'rps_alone') startLocalRps();
+    if (code === 'rps_alone') sayOn(staff, 'Cần ít nhất 2 người ngồi cùng bàn mới oẳn tù tì được nha!');
+    if (code === 'photo_busy') sayOn(staff, 'Đợi xíu rồi chụp tấm nữa nha!');
+    if (code === 'photo_not_seated') sayOn(staff, 'Ngồi vào bàn rồi chụp cho đẹp nha!');
     if (code === 'rps_busy') sayOn(staff, 'Bàn này đang oẳn tù tì rồi đó!');
     if (code === 'rps_not_seated') sayOn(staff, 'Ngồi vào bàn rồi mới oẳn tù tì được nha!');
   },
   status() { chips(); },
   rpsRound(_table, ids, ms, round) { onRpsRound(ids, ms, round, false); },
-  rpsResult(_table, picks, losers, payer, draw) { onRpsResult(picks, losers, payer, draw); },
+  rpsResult(_table, picks, winners, champion, draw) { onRpsResult(picks, winners, champion, draw); },
+  photoCall(session, _table, ids, ms) { photoCall(session, ids, ms); },
+  photo(p) { addPhoto(p, p.parts.some((x) => x.id === myId)); },
+  photos(list) { list.forEach((p) => addPhoto(p, false)); },
 });
 function pushMove(force = false) { if (me.n) net.move(me.x, me.y, me.tx, me.ty, me.goSeat ?? me.seat, force); }
 
 // ---------- update
 function update(dt: number) {
-  const arrived = step(me, dt, 130);
-  if (arrived && me.goSeat !== null) { me.seat = me.goSeat; me.goSeat = null; pushMove(true); } else pushMove();
+  const there = step(me, dt, 130);
+  if (there && me.goSeat !== null) { me.seat = me.goSeat; me.goSeat = null; pushMove(true); } else pushMove();
+  if (there && me.pending) { const k = me.pending; me.pending = null; arrived(k); }
 
   const others = peers.size;
   bots.forEach((b, i) => {
@@ -164,12 +176,27 @@ function update(dt: number) {
 
   // street vendors walk right to left along the curb
   nextVendor -= dt;
-  if (!vendor && nextVendor <= 0) { vendor = { def: pick(VENDORS), x: W + 80, y: 444, say: '', sayAt: -1e9, lastCall: -1e9 }; }
+  if (!vendor && nextVendor <= 0) {
+    const tet = isTet(decor);
+    const pool = VENDORS.filter((v) => !v.tetOnly || tet);
+    const def = tet && Math.random() < 0.4 ? VENDORS.find((v) => v.tetOnly)! : pick(pool);
+    vendor = { def, x: W + 80, y: 444, say: '', sayAt: -1e9, lastCall: -1e9 };
+  }
   if (vendor) {
     vendor.x -= vendor.def.speed * dt;
     if (now() - vendor.lastCall > 7500 && vendor.x > 120 && vendor.x < W - 40) { vendor.lastCall = now(); sayOn(vendor, vendor.def.call); }
     if (vendor.x < -120) { vendor = null; nextVendor = rand(30, 60); }
   }
+
+  // múa lân during Tết
+  if (isTet(decor)) {
+    nextLion -= dt;
+    if (!lion && nextLion <= 0) { lion = newLion(); sayOn(lion, 'Tùng tùng xèng! Múa lân mừng xuân!'); }
+    if (lion) {
+      if (lionDancing(lion) && now() - lion.sayAt > 4000) sayOn(lion, pick(['Tùng tùng xèng!', 'Năm mới an khang!', 'Lân vô nhà, tiền vô như nước!']));
+      if (!updateLion(lion, dt)) { lion = null; nextLion = rand(70, 110); }
+    }
+  } else lion = null;
 
   if (weather().kind === 'rain') {
     while (rain.length < 180) rain.push({ x: rand(0, W), y: rand(-540, 0), v: rand(500, 700) });
@@ -179,7 +206,7 @@ function update(dt: number) {
   if (order && now() > order.at) {
     me.dr = order.i; net.drink(me.dr);
     sayOn(staff, `Ly ${MENU[order.i].name.toLowerCase()} của ${me.n} nè!`);
-    order = null; $<HTMLButtonElement>('billb').disabled = false;
+    order = null;
   }
 }
 
@@ -201,7 +228,9 @@ function render(t: number) {
     const sit = isSitting(p);
     const emote = n - p.emoAt < 2200 ? p.emo : '';
     const walking = Math.hypot(p.tx - p.x, p.ty - p.y) > 2;
-    ents.push({ y: p.y, f: () => drawPerson(ctx, { x: p.x, y: p.y, shirt: p.c, sitting: sit, walking, emote, hair: p.kind === 'npc' ? '#4A3A2C' : undefined }, t) });
+    const ja = n - (p.jumpAt ?? -1e9);
+    const lift = ja < 2400 ? Math.abs(Math.sin((ja / 400) * Math.PI)) * 28 : 0;
+    ents.push({ y: p.y, f: () => drawPerson(ctx, { x: p.x, y: p.y, shirt: p.c, sitting: sit && lift === 0, walking, emote: lift ? 'wave' : emote, hair: p.kind === 'npc' ? '#4A3A2C' : undefined, aodai: tet, lift }, t) });
     if (p.dr !== null && sit && MENU[p.dr]) {
       const s = SEATS[p.seat!], tb = TABLES[s.t];
       const cx = tb.x + (s.x - tb.x) * 0.45;
@@ -209,10 +238,13 @@ function render(t: number) {
     }
   }
   ents.push({ y: cat.y, f: () => drawCat(ctx, cat, t, n) });
+  ents.push({ y: ALTAR.y, f: () => drawAltar(ctx, t) });
+  ents.push({ y: TELLER.y, f: () => drawTeller(ctx, t) });
   ents.push({ y: 350, f: () => drawTree(ctx) });
   ents.sort((a, b) => a.y - b.y).forEach((e) => e.f());
 
   if (vendor) drawVendor(ctx, vendor.def.kind, vendor.x, vendor.y, t);
+  if (lion) drawLion(ctx, lion, t, n);
   bikes.forEach((b) => drawBike(ctx, b, dk));
 
   if (w.kind !== 'sun') { ctx.fillStyle = w.kind === 'rain' ? 'rgba(40,50,64,.26)' : 'rgba(70,74,80,.16)'; ctx.fillRect(0, 0, W, H); }
@@ -225,10 +257,24 @@ function render(t: number) {
   }
 
   if (tet) drawTetFront(ctx, frameDt, dk, t);
+  drawBits(ctx, frameDt);
+  const shakeAge = n - (me.shakeAt ?? -1e9);
+  if (shakeAge < 2300) drawShake(ctx, me.x, me.y - 60, shakeAge);
+  if (reveal) {
+    const age = n - reveal.at;
+    if (age > 2600) reveal = null;
+    else for (const [id, p] of Object.entries(reveal.picks)) {
+      const a = id === 'staff' ? null : actorOf(id);
+      if (a) drawHandBadge(ctx, p, a.x, (isSitting(a) ? a.y - 10 : a.y) - 90, age, reveal.out.has(id));
+    }
+  }
   for (const p of people) drawNameTag(ctx, p.x, p.y, p.kind === 'me' ? `${p.n} (bạn)` : p.n, p.kind);
   for (const p of people) drawBubble(ctx, p.x, (isSitting(p) ? p.y - 10 : p.y) - 70, p.say, n - p.sayAt);
   drawBubble(ctx, staff.x, staff.y - 70, staff.say, n - staff.sayAt);
   drawBubble(ctx, cat.x + 14, cat.y - 34, cat.say, n - cat.sayAt);
+  drawBubble(ctx, teller.x, teller.y - 90, teller.say, n - teller.sayAt);
+  if (lion) drawBubble(ctx, lion.x - 10, LION_Y - 120, lion.say, n - lion.sayAt);
+  drawRadial();
   if (vendor) drawBubble(ctx, vendor.x, vendor.y - 110, vendor.say, n - vendor.sayAt);
   if (order) {
     const pct = 1 - (order.at - n) / order.dur;
@@ -266,6 +312,22 @@ function toWorld(e: PointerEvent) { const r = cv.getBoundingClientRect(); return
 cv.addEventListener('pointerdown', (e) => {
   if (!me.n) return;
   const p = toWorld(e);
+  if (radial) {
+    const hit = radialRects().find((r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h);
+    radial = null;
+    if (hit) { if (hit.item.off) sayOn(staff, 'Cần ít nhất 2 người ngồi cùng bàn mới oẳn tù tì được nha!'); else doRadial(hit.item.k); return; }
+  }
+  const headY = (isSitting(me) ? me.y - 10 : me.y) - 44;
+  if (Math.abs(p.x - me.x) < 20 && p.y > headY - 20 && p.y < me.y + 6) { radial = { at: now(), items: radialItems() }; return; }
+  if (Math.abs(p.x - ALTAR.x) < 30 && p.y > ALTAR.y - 70 && p.y < ALTAR.y + 10) { goDo('xam', ALTAR.x + 34, ALTAR.y + 22); return; }
+  if (Math.abs(p.x - TELLER.x + 10) < 45 && p.y > TELLER.y - 80 && p.y < TELLER.y + 10) { goDo('bai', TELLER.x - 52, TELLER.y + 26); return; }
+  if (lion && Math.abs(p.x - lion.x) < 70 && p.y > LION_Y - 90 && p.y < LION_Y + 10) {
+    sayOn(me, 'Lì xì lấy hên nè!'); net.say('Lì xì lân lấy hên nè!');
+    lion.bowAt = now(); burst(lion.x - 10, LION_Y - 70, 30);
+    const l = lion; setTimeout(() => sayOn(l, 'Năm mới phát tài, vạn sự như ý!'), 600);
+    return;
+  }
+  me.pending = null;
   if (p.x > COUNTER.x - 20 && p.x < COUNTER.x + COUNTER.w + 20 && p.y > COUNTER.y - 40 && p.y < COUNTER.y + COUNTER.h + 20) return openMenu();
   if (Math.hypot(p.x - cat.x, p.y - cat.y + 8) < 26) { cat.heartAt = now(); sayOn(cat, 'Meo~'); return; }
   if (vendor && Math.abs(p.x - vendor.x) < 60 && p.y > 360) {
@@ -282,6 +344,13 @@ cv.addEventListener('pointerdown', (e) => {
 
 // ---------- dialogs
 const show = (id: string, on: boolean) => $(id).classList.toggle('on', on);
+// Open a dialog and replay its entrance animation.
+function replay(id: string) {
+  const ov = $(id), d = ov.querySelector('.dlg');
+  d?.classList.remove('reveal'); void (d as HTMLElement | null)?.offsetWidth; d?.classList.add('reveal');
+  ov.classList.add('on');
+}
+document.querySelectorAll<HTMLElement>('.ov:not(.light):not(#photoov):not(#hello)').forEach((ov) => ov.addEventListener('click', (e) => { if (e.target === ov) ov.classList.remove('on'); }));
 document.querySelectorAll<HTMLButtonElement>('[data-close]').forEach((b) => b.addEventListener('click', () => b.closest('.ov')!.classList.remove('on')));
 function openMenu() {
   const w = weather(), ul = $('menul');
@@ -305,17 +374,17 @@ function openMenu() {
   });
   show('menuov', true);
 }
-$('billb').addEventListener('click', () => {
+function openBill() {
   if (me.dr === null) return;
   const m = MENU[me.dr];
   $('billt').textContent = `${m.name} · ${m.price}.000đ. Bạn ủng hộ quán hay để quán mời?`;
   $('billn').textContent = '';
-  show('billov', true);
-});
+  replay('billov');
+}
 $('donb').addEventListener('click', () => { $('billn').textContent = 'Cảm ơn bạn! Mã QR ủng hộ (VietQR/Momo) sẽ được gắn ở bước tiếp theo.'; });
 $('freeb').addEventListener('click', () => {
   show('billov', false); sayOn(staff, 'Bill này quán mời nha!');
-  me.dr = null; net.drink(null); $<HTMLButtonElement>('billb').disabled = true;
+  me.dr = null; net.drink(null);
 });
 
 // ---------- chat and emotes
@@ -325,13 +394,6 @@ $('chatf').addEventListener('submit', (e) => {
   if (!v || !me.n) return;
   sayOn(me, v); net.say(v); inp.value = '';
 });
-document.querySelectorAll<HTMLButtonElement>('[data-emo]').forEach((b) => b.addEventListener('click', () => {
-  if (!me.n) return;
-  const k = b.dataset.emo as EmoteKind;
-  me.emo = k; me.emoAt = now(); net.emo(k);
-  if (k === 'cheers') sayOn(me, me.seat !== null ? 'Một, hai, ba, dô!' : 'Dô!');
-  if (k === 'laugh') sayOn(me, 'Haha');
-}));
 
 // ---------- weather controls
 const citysel = $<HTMLSelectElement>('citysel');
@@ -345,144 +407,229 @@ $<HTMLSelectElement>('wsel').addEventListener('change', (e) => { override = (e.t
 setInterval(refreshWeather, 15 * 60 * 1000);
 $<HTMLSelectElement>('decsel').addEventListener('change', (e) => { decor = (e.target as HTMLSelectElement).value as DecorMode; chips(); });
 
-// ---------- games: who is who
-type Talker = { say: string; sayAt: number; n?: string };
+// ---------- who is who (for games)
+type Talker = { say: string; sayAt: number; n?: string; x?: number; y?: number };
 function talker(id: string): Talker | null {
   if (id === 'me' || id === myId) return me;
   if (id === 'staff') return staff;
   return peers.get(id) ?? bots.find((b) => b.id === id) ?? null;
 }
-const nameOf = (id: string) => (id === 'staff' ? 'chị nhân viên' : talker(id)?.n ?? 'ai đó');
+const actorOf = (id: string): Actor | null => (id === 'me' || id === myId ? me : peers.get(id) ?? bots.find((b) => b.id === id) ?? null);
+const nameOf = (id: string) => talker(id)?.n ?? 'ai đó';
+// People seated at my table, me included (real players online, NPCs offline).
+function tablemates(): string[] {
+  if (me.seat === null) return [];
+  const t = SEATS[me.seat].t;
+  const onT = (a: Actor) => a.seat !== null && a.goSeat === null && SEATS[a.seat].t === t;
+  if (net.online) return [myId, ...[...peers.values()].filter(onT).map((a) => a.id)];
+  return ['me', ...bots.filter((b) => !b.hidden && onT(b)).map((b) => b.id)];
+}
 
-// ---------- oẳn tù tì ai trả tiền
+// ---------- oẳn tù tì: losers drop out, winners replay until one champion
 const rpsPanel = new RpsPanel();
+let reveal: { at: number; picks: Record<string, RpsPick>; out: Set<string> } | null = null;
 let localRps: { ids: string[]; round: number; mine: RpsPick | null } | null = null;
 function onRpsRound(ids: string[], ms: number, round: number, local: boolean) {
   const meKey = local ? 'me' : myId;
   if (round === 1) sayOn(staff, 'Oẳn tù tì ra cái gì ra cái này!');
   if (!ids.includes(meKey)) return;
-  rpsPanel.open(ms, round, ids.length, (p) => {
-    sayOn(me, PICK_SAY[p]);
-    if (local && localRps) localRps.mine = p; else net.rpsPick(p);
-  });
+  rpsPanel.open(ms, round, ids.length, (p) => { if (local && localRps) localRps.mine = p; else net.rpsPick(p); });
 }
-function onRpsResult(picks: Record<string, RpsPick>, losers: string[], payer: string | null, draw: boolean) {
+function onRpsResult(picks: Record<string, RpsPick>, winners: string[], champion: string | null, draw: boolean) {
   rpsPanel.close();
-  for (const [id, p] of Object.entries(picks)) { const a = talker(id); if (a) sayOn(a, PICK_SAY[p]); }
+  const out = new Set(draw ? [] : Object.keys(picks).filter((id) => !winners.includes(id)));
+  reveal = { at: now(), picks, out };
   setTimeout(() => {
     if (draw) sayOn(staff, 'Hòa rồi, oẳn lại nha!');
-    else if (payer) {
-      const a = talker(payer);
-      if (a) sayOn(a, 'Thôi được, bàn này tui bao!');
-      sayOn(staff, `${nameOf(payer)} bao cả bàn nha!`);
-    } else sayOn(staff, `Còn ${losers.length} người, chơi tiếp!`);
-  }, 1300);
+    else if (champion) {
+      const a = actorOf(champion);
+      if (a) { a.jumpAt = now(); sayOn(a, 'Yeah! Thắng rồi!'); burst(a.x, a.y - 60); }
+      sayOn(staff, `${nameOf(champion)} vô địch oẳn tù tì!`);
+    } else sayOn(staff, `Còn ${winners.length} người, oẳn tiếp!`);
+  }, 900);
 }
-function startLocalRps() {
-  if (me.seat === null) { sayOn(staff, 'Ngồi vào bàn rồi mới oẳn tù tì được nha!'); return; }
-  const table = SEATS[me.seat].t;
-  const ids = ['me', ...bots.filter((b) => !b.hidden && b.seat !== null && SEATS[b.seat].t === table).map((b) => b.id)];
-  if (ids.length < 2) { ids.push('staff'); }
-  localRps = { ids, round: 0, mine: null };
+function startRps() {
+  const mates = tablemates();
+  if (mates.length < 2) { sayOn(staff, 'Cần ít nhất 2 người ngồi cùng bàn mới oẳn tù tì được nha!'); return; }
+  if (net.online) { net.rpsStart(); return; }
+  localRps = { ids: mates, round: 0, mine: null };
   localRound();
 }
 function localRound() {
-  if (!localRps) return;
   const g = localRps;
+  if (!g) return;
   g.round += 1; g.mine = null;
   onRpsRound(g.ids, PICK_MS, g.round, true);
   setTimeout(() => {
     const picks: Record<string, RpsPick> = {};
     for (const id of g.ids) picks[id] = id === 'me' ? g.mine ?? randomPick() : randomPick();
-    const out = resolveLocal(g.ids, picks);
-    onRpsResult(picks, out.losers, out.payer, out.draw);
-    if (out.payer) { localRps = null; return; }
-    if (!out.draw) g.ids = out.losers;
-    if (!g.ids.includes('me')) { localRps = null; finishBotsOnly(g.ids); return; }
-    setTimeout(localRound, 2500);
-  }, PICK_MS + 300);
+    const o = resolveLocal(g.ids, picks);
+    onRpsResult(picks, o.winners, o.champion, o.draw);
+    if (o.champion) { localRps = null; return; }
+    if (!o.draw) g.ids = o.winners;
+    setTimeout(localRound, 2600);
+  }, PICK_MS + 200);
 }
-// When I'm out, the remaining NPCs settle it among themselves.
-function finishBotsOnly(ids: string[]) {
-  setTimeout(() => {
-    let left = ids;
-    while (left.length > 1) {
-      const picks: Record<string, RpsPick> = {};
-      for (const id of left) picks[id] = randomPick();
-      const out = resolveLocal(left, picks);
-      if (!out.draw) left = out.losers;
-    }
-    onRpsResult({}, [], left[0], false);
-  }, 2500);
+
+// ---------- radial menu around my character
+interface RItem { k: string; label: string; off?: boolean }
+let radial: { at: number; items: RItem[] } | null = null;
+function radialItems(): RItem[] {
+  const it: RItem[] = [{ k: 'wave', label: 'Vẫy tay' }, { k: 'cheers', label: 'Cụng ly' }, { k: 'laugh', label: 'Cười' }];
+  if (me.seat !== null) {
+    it.push({ k: 'rps', label: 'Oẳn tù tì', off: tablemates().length < 2 });
+    it.push({ k: 'photo', label: 'Chụp hình' });
+  }
+  if (me.dr !== null) it.push({ k: 'bill', label: 'Tính tiền' });
+  return it;
 }
-$('rpsb').addEventListener('click', () => {
-  if (!me.n) return;
-  if (me.seat === null) { sayOn(staff, 'Ngồi vào bàn rồi mới oẳn tù tì được nha!'); return; }
-  if (net.online) net.rpsStart(); else startLocalRps();
-});
+function radialRects() {
+  if (!radial) return [];
+  const n = radial.items.length, cx = me.x, cy = (isSitting(me) ? me.y - 10 : me.y) - 50;
+  return radial.items.map((item, i) => {
+    const a = Math.PI + (Math.PI * (i + 0.5)) / n;
+    const w = 86, h = 30;
+    const x = Math.max(4, Math.min(W - w - 4, cx + Math.cos(a) * (n > 4 ? 118 : 100) - w / 2));
+    const y = Math.max(4, cy + Math.sin(a) * 82 - h / 2);
+    return { item, x, y, w, h, i };
+  });
+}
+function drawRadial() {
+  if (!radial) return;
+  const age = now() - radial.at;
+  for (const r of radialRects()) {
+    const k = Math.min(1, Math.max(0, (age - r.i * 40) / 180));
+    if (k <= 0) continue;
+    const s = k < 1 ? 0.5 + 0.6 * k - 0.1 * k * k : 1;
+    ctx.save(); ctx.translate(r.x + r.w / 2, r.y + r.h / 2); ctx.scale(s, s); ctx.globalAlpha = k;
+    ctx.fillStyle = r.item.off ? '#D9D2C4' : r.item.k === 'photo' || r.item.k === 'rps' ? '#C46A2B' : '#FFFDF7';
+    ctx.beginPath(); ctx.roundRect(-r.w / 2, -r.h / 2, r.w, r.h, 15); ctx.fill();
+    ctx.strokeStyle = '#17140F33'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = r.item.off ? '#8A8276' : r.item.k === 'photo' || r.item.k === 'rps' ? '#FFFFFF' : '#17140F';
+    ctx.font = '700 13px Quicksand, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(r.item.label, 0, 5);
+    ctx.restore();
+  }
+}
+function doRadial(k: string) {
+  radial = null;
+  if (k === 'wave' || k === 'cheers' || k === 'laugh') {
+    me.emo = k; me.emoAt = now(); net.emo(k as EmoteKind);
+    if (k === 'cheers') { sayOn(me, me.seat !== null ? 'Một, hai, ba, dô!' : 'Dô!'); burst(me.x + 20, me.y - 70, 12); }
+    if (k === 'laugh') sayOn(me, 'Haha');
+  } else if (k === 'rps') startRps();
+  else if (k === 'photo') startPhoto();
+  else if (k === 'bill') openBill();
+}
+
+// ---------- walking somewhere to do something
+function goDo(kind: 'xam' | 'bai', x: number, y: number) {
+  me.seat = null; me.goSeat = null; walkTo(me, x, y); me.pending = kind; pushMove(true);
+}
+function arrived(kind: 'xam' | 'bai') {
+  if (kind === 'xam') {
+    const q = todaysQue();
+    if (q) { sayOn(me, `Hôm nay xin được quẻ số ${q.no} rồi`); showQue(q); return; }
+    me.shakeAt = now();
+    setTimeout(() => {
+      const q2 = drawQue();
+      store.set('vh_xam', JSON.stringify({ d: today(), no: q2.no }));
+      const line = `Xin được quẻ số ${q2.no}, ${q2.rank.toLowerCase()}!`;
+      sayOn(me, line); net.say(line); burst(me.x, me.y - 90, 18);
+      showQue(q2);
+    }, 2100);
+  } else {
+    sayOn(teller, 'Ngồi xuống cô bói cho nè!');
+    setTimeout(dealCards, 700);
+  }
+}
 
 // ---------- xin xăm (one per day)
 const today = () => new Date().toDateString();
-function showQue(q: ReturnType<typeof drawQue>) {
+function todaysQue() {
+  try { const o = JSON.parse(store.get('vh_xam') ?? 'null'); if (o && o.d === today()) return QUE.find((x) => x.no === o.no) ?? null; } catch { /* ignore */ }
+  return null;
+}
+function showQue(q: (typeof QUE)[number]) {
   const card = renderQueCard(q, me.n || 'Khách VIAHE');
-  const cv2 = $<HTMLCanvasElement>('xamcv');
-  cv2.getContext('2d')!.drawImage(card, 0, 0);
-  $('xamres').hidden = false; $('ongxam').hidden = true; $('lacb').hidden = true;
-  $('xamp').textContent = `Quẻ số ${q.no}: ${q.rank}`;
+  $<HTMLCanvasElement>('xamcv').getContext('2d')!.drawImage(card, 0, 0);
   const a = $<HTMLAnchorElement>('xamsave');
   try { a.href = card.toDataURL('image/png'); a.hidden = false; } catch { a.hidden = true; }
+  replay('xamov');
 }
-$('xamb').addEventListener('click', () => {
-  const saved = store.get('vh_xam');
-  $('xamres').hidden = true; $('ongxam').hidden = false; $('lacb').hidden = false; $<HTMLAnchorElement>('xamsave').hidden = true;
-  $('xamp').textContent = 'Thành tâm nghĩ điều mình mong, rồi lắc ống xăm.';
-  if (saved) {
-    try { const o = JSON.parse(saved); if (o.d === today()) { const q = QUE.find((x) => x.no === o.no); if (q) showQue(q); } } catch { /* ignore */ }
-  }
-  show('xamov', true);
-});
-$('lacb').addEventListener('click', () => {
-  const ong = $('ongxam');
-  ong.classList.remove('shake'); void ong.offsetWidth; ong.classList.add('shake');
-  $<HTMLButtonElement>('lacb').disabled = true;
-  setTimeout(() => {
-    $<HTMLButtonElement>('lacb').disabled = false;
-    const q = drawQue();
-    store.set('vh_xam', JSON.stringify({ d: today(), no: q.no }));
-    showQue(q);
-    const line = `Xin được quẻ số ${q.no}, ${q.rank.toLowerCase()}!`;
-    sayOn(me, line); net.say(line);
-  }, 1700);
-});
 
-// ---------- bói bài Tây
+// ---------- bói bài: the teller deals three cards and turns them one by one
 function dealCards() {
   const box = $('cards'); box.textContent = '';
-  drawCards(3).forEach((c, i) => {
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'card';
+  const cards = drawCards(3);
+  cards.forEach((c, i) => {
+    const el = document.createElement('div'); el.className = 'card';
     const inner = document.createElement('div'); inner.className = 'in';
     const back = document.createElement('div'); back.className = 'b';
     const face = document.createElement('div'); face.className = 'f' + (SUITS[c.suit].red ? ' red' : '');
     face.textContent = `${RANKS[c.rank]}${SUITS[c.suit].s}`;
     inner.append(back, face);
     const pos = document.createElement('small'); pos.textContent = POSITIONS[i];
-    const txt = document.createElement('p');
-    b.append(inner, pos, txt);
-    b.addEventListener('click', () => {
-      if (b.classList.contains('up')) return;
-      b.classList.add('up'); txt.textContent = meaning(c);
-      if (box.querySelectorAll('.up').length === 3) {
-        const line = `Bói được ${[...box.querySelectorAll('.f')].map((f) => f.textContent).join(' ')}`;
-        sayOn(me, line); net.say(line);
-      }
-    });
-    box.appendChild(b);
+    const txt = document.createElement('p'); txt.textContent = meaning(c);
+    el.append(inner, pos, txt);
+    box.appendChild(el);
+    setTimeout(() => el.classList.add('up'), 1300 + i * 1100);
   });
-
+  replay('baiov');
+  setTimeout(() => {
+    const line = `Bói được ${cards.map((c) => `${RANKS[c.rank]}${SUITS[c.suit].s}`).join(' ')}`;
+    sayOn(me, line); net.say(line); sayOn(teller, 'Năm nay hên lắm đó con!');
+  }, 4600);
 }
-$('baib').addEventListener('click', () => { dealCards(); show('baiov', true); });
-$('xaob').addEventListener('click', dealCards);
 
+// ---------- group photo
+let photoBusy = false;
+function startPhoto() {
+  if (me.seat === null) { sayOn(staff, 'Ngồi vào bàn rồi chụp cho đẹp nha!'); return; }
+  if (net.online) { net.photoStart(); return; }
+  // offline: me + NPCs at the table
+  const ids = tablemates();
+  photoCall('local', ids, PHOTO_COUNTDOWN_MS, true);
+}
+async function photoCall(session: string, ids: string[], ms: number, local = false) {
+  const meKey = local ? 'me' : myId;
+  sayOn(staff, 'Nhìn vô đây nè, cười lên!');
+  if (!ids.includes(meKey) || photoBusy) return;
+  photoBusy = true;
+  const img = await snapSelfie(ms);
+  photoBusy = false;
+  if (!local) { net.photoPart(session, img); return; }
+  const parts: PhotoPart[] = ids.map((id) => {
+    const a = actorOf(id)!;
+    return { id, n: a.n, c: a.c, seat: a.seat, dr: a.dr, img: id === 'me' ? img : null };
+  });
+  addPhoto({ id: `local-${Date.now()}`, table: me.seat !== null ? SEATS[me.seat].t : 0, at: Date.now(), parts }, true);
+}
+const photos: { id: string; url: string }[] = [];
+async function addPhoto(p: Photo, open: boolean) {
+  if (photos.some((x) => x.id === p.id)) return;
+  const w = weather();
+  const canvas = await renderPhoto(p, { backdrop: backdrop(), city: w.city, weather: `${WX_NAME[w.kind]} ${w.tempC}°C` });
+  const url = canvas.toDataURL('image/jpeg', 0.9);
+  photos.push({ id: p.id, url });
+  const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'new';
+  const im = document.createElement('img'); im.src = url; im.alt = 'Ảnh chụp chung';
+  btn.appendChild(im); btn.addEventListener('click', () => viewPhoto(url));
+  $('thumbs').prepend(btn); $('wall').hidden = false;
+  if (open) viewPhoto(url);
+}
+function viewPhoto(url: string) {
+  $<HTMLImageElement>('viewimg').src = url;
+  $<HTMLAnchorElement>('viewsave').href = url;
+  replay('viewov');
+}
+// The café as it looks right now, without people, for the photo backdrop.
+function backdrop() {
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const b = c.getContext('2d')!;
+  drawSky(b, darkness(), weather().kind); drawStreet(b);
+  if (isTet(decor)) drawTetBack(b, 0);
+  return c;
+}
 // ---------- rooms
 function roomFromHash() {
   const h = location.hash.slice(1).toLowerCase();
@@ -529,7 +676,7 @@ $('hf').addEventListener('submit', (e) => {
   if (!v) return;
   me.n = v; store.set('vh_n', v); store.set('vh_c', me.c);
   show('hello', false);
-  sayOn(staff, `Chào ${v}! Ngồi đâu cũng được nha`);
+  sayOn(staff, `Chào ${v}! Bấm vào nhân vật của bạn để vẫy tay, chụp hình nha`);
   enterRoom(roomCode);
 });
 

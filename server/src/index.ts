@@ -4,8 +4,8 @@ import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
 import {
-  MAX_PLAYERS_PER_ROOM, SEAT_COUNT, MENU_COUNT, ROOM_RE, COLOR_RE, SEATS_PER_TABLE,
-  type ClientMsg, type ServerMsg, type PlayerState, type RoomWeather, type EmoteKind,
+  MAX_PLAYERS_PER_ROOM, SEAT_COUNT, MENU_COUNT, ROOM_RE, COLOR_RE, SEATS_PER_TABLE, PHOTO_IMG_MAX, PHOTO_COUNTDOWN_MS,
+  type ClientMsg, type ServerMsg, type PlayerState, type RoomWeather, type EmoteKind, type Photo, type PhotoPart,
 } from '../../shared/protocol.ts';
 import { cleanText } from './filter.ts';
 import { resolve, isPick, PICK_MS, type RpsGame } from './rps.ts';
@@ -19,8 +19,14 @@ interface Client {
   state: PlayerState;
   room: Room | null;
   lastSay: number;
+  lastPhoto: number;
   alive: boolean;
 }
+
+interface PhotoSession { id: string; table: number; ids: string[]; parts: Map<string, string | null>; timer: NodeJS.Timeout }
+const PHOTO_WAIT_MS = PHOTO_COUNTDOWN_MS + 12000; // countdown + time to allow the camera
+const PHOTOS_KEPT = 8;
+const IMG_RE = /^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/=]+$/;
 
 interface Room {
   code: string;
@@ -29,6 +35,8 @@ interface Room {
   weather: RoomWeather | null;
   dirty: boolean;
   rps: Map<number, RpsGame>; // one game per table
+  shoots: Map<number, PhotoSession>; // one photo per table at a time
+  photos: Photo[]; // newest last, room-only, kept in memory
 }
 
 const rooms = new Map<string, Room>();
@@ -58,7 +66,7 @@ function leave(c: Client) {
     room.host = room.clients.values().next().value ?? null;
     if (room.host) send(room.host.ws, { t: 'welcome', id: room.host.state.id, room: room.code, host: true });
   }
-  if (room.clients.size === 0) { for (const g of room.rps.values()) if (g.timer) clearTimeout(g.timer); rooms.delete(room.code); }
+  if (room.clients.size === 0) { for (const g of room.rps.values()) if (g.timer) clearTimeout(g.timer); for (const p of room.shoots.values()) clearTimeout(p.timer); rooms.delete(room.code); }
   else room.dirty = true;
 }
 
@@ -84,9 +92,25 @@ function finishRps(room: Room, game: RpsGame) {
   if (game.ids.length < 2) { room.rps.delete(game.table); return; }
   const out = resolve(game);
   broadcast(room, { t: 'rps_result', table: game.table, ...out });
-  if (out.payer) { room.rps.delete(game.table); return; }
-  if (!out.draw) game.ids = out.losers; // losers play again
+  if (out.champion) { room.rps.delete(game.table); return; }
+  if (!out.draw) game.ids = out.winners; // losers drop out, winners play again
   game.timer = setTimeout(() => startRpsRound(room, game), 2500);
+}
+
+function finishPhoto(room: Room, shoot: PhotoSession) {
+  clearTimeout(shoot.timer);
+  if (room.shoots.get(shoot.table) !== shoot) return;
+  room.shoots.delete(shoot.table);
+  const byId = new Map([...room.clients].map((c) => [c.state.id, c.state]));
+  const parts: PhotoPart[] = shoot.ids.flatMap((id) => {
+    const st = byId.get(id);
+    return st ? [{ id, n: st.n, c: st.c, seat: st.seat, dr: st.dr, img: shoot.parts.get(id) ?? null }] : [];
+  });
+  if (!parts.length) return;
+  const photo: Photo = { id: shoot.id, table: shoot.table, at: Date.now(), parts };
+  room.photos.push(photo);
+  if (room.photos.length > PHOTOS_KEPT) room.photos.shift();
+  broadcast(room, { t: 'photo', photo });
 }
 
 function handle(c: Client, msg: ClientMsg) {
@@ -99,7 +123,7 @@ function handle(c: Client, msg: ClientMsg) {
       if (!name) return send(c.ws, { t: 'error', code: 'bad_name' });
       leave(c);
       let room = rooms.get(code);
-      if (!room) { room = { code, clients: new Set(), host: null, weather: null, dirty: true, rps: new Map() }; rooms.set(code, room); }
+      if (!room) { room = { code, clients: new Set(), host: null, weather: null, dirty: true, rps: new Map(), shoots: new Map(), photos: [] }; rooms.set(code, room); }
       if (room.clients.size >= MAX_PLAYERS_PER_ROOM) return send(c.ws, { t: 'error', code: 'full' });
       s.n = name;
       s.c = COLOR_RE.test(msg.c) ? msg.c : '#C46A2B';
@@ -109,6 +133,7 @@ function handle(c: Client, msg: ClientMsg) {
       if (!room.host) room.host = c;
       room.dirty = true;
       send(c.ws, { t: 'welcome', id: s.id, room: code, host: room.host === c });
+      if (room.photos.length) send(c.ws, { t: 'photos', list: room.photos });
       return;
     }
     case 'move': {
@@ -166,6 +191,29 @@ function handle(c: Client, msg: ClientMsg) {
       if (game.picks.size === game.ids.length) finishRps(room, game);
       return;
     }
+    case 'photo_start': {
+      const room = c.room;
+      if (!room) return;
+      const table = tableOf(s.seat);
+      if (table < 0) return send(c.ws, { t: 'error', code: 'photo_not_seated' });
+      if (room.shoots.has(table) || Date.now() - c.lastPhoto < 15000) return send(c.ws, { t: 'error', code: 'photo_busy' });
+      c.lastPhoto = Date.now();
+      const ids = [...room.clients].filter((o) => tableOf(o.state.seat) === table).map((o) => o.state.id);
+      const shoot: PhotoSession = { id: randomUUID().slice(0, 8), table, ids, parts: new Map(), timer: setTimeout(() => finishPhoto(room, shoot), PHOTO_WAIT_MS) };
+      room.shoots.set(table, shoot);
+      broadcast(room, { t: 'photo_call', session: shoot.id, table, ids, ms: PHOTO_COUNTDOWN_MS });
+      return;
+    }
+    case 'photo_part': {
+      const room = c.room;
+      if (!room) return;
+      const shoot = [...room.shoots.values()].find((p) => p.id === msg.session);
+      if (!shoot || !shoot.ids.includes(s.id) || shoot.parts.has(s.id)) return;
+      const img = typeof msg.img === 'string' && msg.img.length <= PHOTO_IMG_MAX && IMG_RE.test(msg.img) ? msg.img : null;
+      shoot.parts.set(s.id, img);
+      if (shoot.parts.size === shoot.ids.length) finishPhoto(room, shoot);
+      return;
+    }
     case 'weather': {
       // Only the host's weather counts: the café follows the host's city.
       if (!c.room || c.room.host !== c || !msg.w) return;
@@ -182,11 +230,11 @@ const http = createServer((req, res) => {
   res.writeHead(200, { 'content-type': 'text/plain' });
   res.end(`viahe-online ok · ${rooms.size} rooms`);
 });
-const wss = new WebSocketServer({ server: http, maxPayload: 4096 });
+const wss = new WebSocketServer({ server: http, maxPayload: 96 * 1024 });
 
 wss.on('connection', (ws) => {
   const c: Client = {
-    ws, room: null, lastSay: 0, alive: true,
+    ws, room: null, lastSay: 0, lastPhoto: 0, alive: true,
     state: { id: randomUUID().slice(0, 8), n: '', c: '#C46A2B', x: 560, y: 300, tx: 560, ty: 300, seat: null, dr: null },
   };
   ws.on('pong', () => { c.alive = true; });

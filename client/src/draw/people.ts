@@ -13,24 +13,33 @@ export interface Look {
   walking?: boolean;
   emote?: string; // active emote, '' when none
   facing?: 1 | -1;
+  aodai?: boolean; // Tết outfit
+  lift?: number; // jump height in px (celebrations)
 }
 
 const SKIN = '#F2C9A0';
 
 export function drawPerson(ctx: Ctx, p: Look, t: number) {
   const x = p.x;
-  const y = p.sitting ? p.y - 10 : p.y;
+  const lift = p.lift ?? 0;
+  const y = (p.sitting ? p.y - 10 : p.y) - lift;
   const bob = p.walking ? Math.abs(Math.sin(t * 10)) * 3 : 0;
   if (!p.sitting) {
-    shadow(ctx, x, p.y + 1, 13);
-    ctx.fillStyle = '#2B2620';
+    shadow(ctx, x, p.y + 1, Math.max(6, 13 - lift / 4));
+    ctx.fillStyle = p.aodai ? '#F4EEDC' : '#2B2620';
     const step = p.walking ? Math.sin(t * 10) * 2 : 0;
     ctx.fillRect(x - 7, y - 10 - bob + step, 5, 10 - step);
     ctx.fillRect(x + 2, y - 10 - bob - step, 5, 10 + step);
   }
   ctx.fillStyle = p.shirt;
-  rr(ctx, x - 11, y - 30 - bob, 22, 22, 8);
-  ctx.fill();
+  if (p.aodai) {
+    // áo dài: fitted top, long front and back panels flaring to the knees, mandarin collar
+    rr(ctx, x - 10, y - 31 - bob, 20, 16, 7); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(x - 10, y - 17 - bob); ctx.lineTo(x + 10, y - 17 - bob); ctx.lineTo(x + 13, y - 2 - bob); ctx.lineTo(x - 13, y - 2 - bob); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,.18)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, y - 17 - bob); ctx.lineTo(x, y - 2 - bob); ctx.stroke();
+    ctx.fillStyle = '#F2C230'; ctx.fillRect(x - 4, y - 32 - bob, 8, 3);
+    ctx.fillStyle = 'rgba(242,194,48,.75)'; for (let i = 0; i < 3; i++) { circle(ctx, x - 4 + i * 4, y - 24 - bob + (i % 2) * 3, 1.6); ctx.fill(); }
+  } else { rr(ctx, x - 11, y - 30 - bob, 22, 22, 8); ctx.fill(); }
   if (p.apron) { ctx.fillStyle = '#E8DCC4'; ctx.fillRect(x - 8, y - 24 - bob, 16, 16); }
 
   const emo = p.emote ?? '';

@@ -190,8 +190,7 @@ export function paintStreet(scale: number) {
   viaheShop(ctx);
   sidewalk(ctx);
   road(ctx);
-  parkedBike(ctx, 262, 302, '#B23A48');
-  parkedBike(ctx, 310, 306, '#E8DCC4');
+  parkedBike(ctx, 190, 300, '#B23A48');
   parkedBike(ctx, 760, 302, '#2F5DA8');
   powerLines(ctx);
   cache = c;
