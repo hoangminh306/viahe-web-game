@@ -1,6 +1,6 @@
 // Bầu cua: the dealer's hands shake the plate and bowl, players bet on picture tiles, the dealer lifts the bowl.
 import { FACES, CHIPS, BET_MS, SHAKE_WAIT_MS, bettors, type BauCua } from '../../../../shared/games/baucua.ts';
-import { el, runBar, type View, type ViewCtx } from './view';
+import { el, runBar, stopBar, type View, type ViewCtx } from './view';
 
 export const FACE_ART = ['🦌', '', '🐓', '🐟', '🦀', '🦐'];
 // Bầu (gourd) has no emoji, so it's drawn.
@@ -49,10 +49,10 @@ export function baucuaView(root: HTMLElement, ctx: ViewCtx): View {
       if (s.phase !== lastPhase || s.round !== lastRound) {
         rig.className = 'rig';
         if (s.phase === 'shake') { runBar(bar, s.until, SHAKE_WAIT_MS, ctx); bowl.className = 'bowl'; dice.textContent = ''; }
-        if (s.phase === 'shaking') { bar.style.width = '0%'; rig.className = 'rig shake'; bowl.className = 'bowl'; }
+        if (s.phase === 'shaking') { stopBar(bar); rig.className = 'rig shake'; bowl.className = 'bowl'; }
         if (s.phase === 'bet') { runBar(bar, s.until, BET_MS, ctx); bowl.className = 'bowl'; }
         if (s.phase === 'show') {
-          bar.style.width = '0%'; rig.className = 'rig lift'; bowl.className = 'bowl lift';
+          stopBar(bar); rig.className = 'rig lift'; bowl.className = 'bowl lift';
           dice.textContent = '';
           s.dice?.forEach((f) => { const d = el('span', 'die'); d.appendChild(faceNode(f)); dice.appendChild(d); });
         }

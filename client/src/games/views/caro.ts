@@ -1,6 +1,6 @@
 // Cờ caro board: X and O pop in, the last move rings, the winning five pulse.
 import { N, MOVE_MS, type Caro } from '../../../../shared/games/caro.ts';
-import { el, runBar, type View, type ViewCtx } from './view';
+import { el, runBar, stopBar, type View, type ViewCtx } from './view';
 
 export function caroView(root: HTMLElement, ctx: ViewCtx): View {
   const phase = el('p', 'gphase'); const barW = el('div', 'bar'); const bar = el('span'); barW.appendChild(bar);
@@ -28,7 +28,7 @@ export function caroView(root: HTMLElement, ctx: ViewCtx): View {
       const who = s.players[s.turn];
       phase.textContent = s.over ? (s.winner ? `${ctx.nameOf(s.winner)} thắng!` : 'Hòa!') : myTurn ? `Tới lượt bạn (${s.turn === 0 ? '✕' : '◯'})` : `Lượt của ${ctx.nameOf(who)} (${s.turn === 0 ? '✕' : '◯'})`;
       if (!s.over && s.until !== lastUntil) { runBar(bar, s.until, MOVE_MS, ctx); lastUntil = s.until; }
-      if (s.over) bar.style.width = '0%';
+      if (s.over) stopBar(bar);
       quit.hidden = s.over || !s.players.includes(ctx.me);
     },
     destroy() { root.textContent = ''; },

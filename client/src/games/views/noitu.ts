@@ -1,6 +1,6 @@
 // Nối từ: the current word flips in, the next syllable is highlighted, others can shout "Sai!" for a few seconds.
 import { TURN_MS, VETO_MS, lastSyl, type NoiTu } from '../../../../shared/games/noitu.ts';
-import { el, runBar, type View, type ViewCtx } from './view';
+import { el, runBar, stopBar, type View, type ViewCtx } from './view';
 
 export function noituView(root: HTMLElement, ctx: ViewCtx): View {
   const phase = el('p', 'gphase'); const barW = el('div', 'bar'); const bar = el('span'); barW.appendChild(bar);
@@ -36,7 +36,7 @@ export function noituView(root: HTMLElement, ctx: ViewCtx): View {
       phase.textContent = s.over ? (s.winner ? `${ctx.nameOf(s.winner)} thắng nối từ!` : 'Hết ván') : s.veto ? `"${s.veto.word}" có phải từ thật không?` : myTurn ? `Tới lượt bạn: bắt đầu bằng "${lastSyl(cur.w)}"` : `${ctx.nameOf(turnId)} đang nghĩ…`;
       const until = s.veto ? s.veto.until : s.until;
       if (!s.over && until !== lastUntil) { runBar(bar, until, s.veto ? VETO_MS : TURN_MS, ctx); lastUntil = until; }
-      if (s.over) bar.style.width = '0%';
+      if (s.over) stopBar(bar);
       people.textContent = '';
       for (const p of s.players) {
         const out = s.out.find((o) => o.id === p);

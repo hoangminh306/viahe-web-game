@@ -18,6 +18,9 @@ import { ensurePermission } from './permission';
 import { PushToTalk, play } from './voice';
 import { EMOJI, isEmoji, drawEmoji, drawTalking, EMOJI_MS } from './draw/emoji';
 import { GameOverlay, LocalGame, GAME_TITLE } from './games/table';
+import { startArrival, stepArrival, drawArrival, drawParked, type Arrival, type Parked } from './travel';
+import { isTrungThuSeason, drawMoon, drawTrungThuBack, newParade, updateParade, drawParade, PARADE_SONGS, newMatch, updateMatch, drawTV, drawFlags, newStorm, updateStorm, drawStorm, CHEERS, SIGHS, TV, type Parade, type Storm } from './events';
+import type { ArrivalKind } from '../../shared/protocol';
 import { ENGINES, type GameKind, type BaseState } from '../../shared/games/index.ts';
 import { PHOTO_COUNTDOWN_MS, EMOJIS, type RpsPick, type Photo, type PhotoPart } from '../../shared/protocol';
 
@@ -45,6 +48,7 @@ interface Actor {
   kind: 'me' | 'npc' | 'player';
   lines?: string[]; next?: number; hidden?: boolean;
   jumpAt?: number; shakeAt?: number; pending?: 'xam' | 'bai' | null; talkUntil?: number;
+  arrive?: Arrival | null; riding?: boolean;
 }
 const actor = (o: Partial<Actor> & Pick<Actor, 'id' | 'n' | 'c' | 'kind'>): Actor => ({
   x: 560, y: 300, tx: 560, ty: 300, seat: null, goSeat: null, dr: null, say: '', sayAt: -1e9, emo: '', emoAt: -1e9, ...o,
@@ -82,7 +86,13 @@ function staffStep(dt: number) {
   staff.task = null;
   t.done?.();
 }
-const cat = { x: 470, y: 304, heartAt: -1e9, say: '', sayAt: -1e9 };
+const cat = { x: 470, y: 304, heartAt: -1e9, say: '', sayAt: -1e9, pose: 'lie' as 'lie' | 'walk' | 'sit', dir: 1 as 1 | -1, tx: 470, ty: 304, next: 6, seat: null as number | null };
+const parked: Parked[] = [];
+let parade: Parade | null = null, nextParade = 15;
+const match = newMatch();
+let storm: Storm | null = null;
+const trungthu = () => decor === 'trungthu' || (decor === 'auto' && isTrungThuSeason());
+const bongda = () => decor === 'bongda';
 const teller = { x: TELLER.x, y: TELLER.y, say: '', sayAt: -1e9, n: 'Cô Sáu' };
 let lion: Lion | null = null, nextLion = 8;
 let bikes: Bike[] = [];
@@ -132,7 +142,7 @@ const serverUrl: string | null = import.meta.env.MODE === 'preview' ? null
   : (import.meta.env.VITE_SERVER_URL as string | undefined) ?? (import.meta.env.DEV ? `ws://${location.hostname}:2567` : null);
 let myId = '';
 const net = new Net(serverUrl, {
-  welcome(id, host) { myId = id; isHost = host; if (host) net.weather(localW); pushMove(true); if (me.dr !== null) net.drink(me.dr); },
+  welcome(id, host) { myId = id; isHost = host; if (host) net.weather(localW); pushMove(true); if (me.dr !== null) net.drink(me.dr); if (me.arrive) net.emo(me.arrive.kind); },
   snap(players: PlayerState[], w) {
     roomW = w;
     const seen = new Set<string>();
@@ -148,7 +158,12 @@ const net = new Net(serverUrl, {
     chips();
   },
   say(id, text) { const a = peers.get(id); if (a) sayOn(a, text); },
-  emo(id, k) { const a = peers.get(id); if (a) { a.emo = k; a.emoAt = now(); } },
+  emo(id, k) {
+    const a = peers.get(id);
+    if (!a) return;
+    if (k.startsWith('arr_')) { const to = { x: a.tx, y: a.ty }; a.arrive = startArrival(k as ArrivalKind, to, now()); a.x = a.arrive.bx; a.y = a.arrive.by; return; }
+    a.emo = k; a.emoAt = now();
+  },
   error(code) {
     if (code === 'full') sayOn(staff, 'Phòng này đủ 12 người rồi, bạn vào phòng khác nha!');
     if (code === 'seat_taken') { me.seat = null; me.goSeat = null; sayOn(staff, 'Ghế đó có người ngồi rồi nè!'); }
@@ -183,12 +198,30 @@ const net = new Net(serverUrl, {
     sayOn(a, text || '🎤 …');
   },
 });
-function pushMove(force = false) { if (me.n) net.move(me.x, me.y, me.tx, me.ty, me.goSeat ?? me.seat, force); }
+function pushMove(force = false) {
+  if (!me.n) return;
+  if (me.arrive) { const to = me.arrive.to; net.move(to.x, to.y, to.x, to.y, null, force); return; } // others animate the ride themselves
+  net.move(me.x, me.y, me.tx, me.ty, me.goSeat ?? me.seat, force);
+}
+function rideStep(a: Actor, dt: number) {
+  if (!a.arrive) return false;
+  const r = stepArrival(a.arrive, dt, now(), (p) => { parked.push(p); if (parked.length > 6) parked.shift(); }, a.c);
+  a.x = r.x; a.y = r.y; a.tx = r.x; a.ty = r.y; a.riding = r.riding;
+  if (a.arrive.done) { a.tx = a.arrive.to.x; a.ty = a.arrive.to.y; a.arrive = null; a.riding = false; if (a === me) pushMove(true); }
+  return true;
+}
+function arriveBy(kind: ArrivalKind) {
+  me.arrive = startArrival(kind, { x: me.x, y: me.y }, now());
+  me.x = me.arrive.bx; me.y = me.arrive.by;
+  net.emo(kind);
+  if (kind === 'arr_xeom') setTimeout(() => sayOn(me, 'Cảm ơn anh tài xế nha!'), 2500);
+}
 
 // ---------- update
 function update(dt: number) {
-  const there = step(me, dt, 130);
-  if (there && me.goSeat !== null) { me.seat = me.goSeat; me.goSeat = null; pushMove(true); } else pushMove();
+  const riding = rideStep(me, dt);
+  const there = !riding && step(me, dt, 130);
+  if (riding) { /* still arriving */ } else if (there && me.goSeat !== null) { me.seat = me.goSeat; me.goSeat = null; pushMove(true); } else pushMove();
   if (there && me.pending) { const k = me.pending; me.pending = null; arrived(k); }
 
   const others = peers.size;
@@ -207,7 +240,26 @@ function update(dt: number) {
       if (free.length) { const s = pick(free); b.goSeat = s.id; b.tx = s.x; b.ty = s.y; b.dr = Math.floor(rand(0, 9)); }
     }
   });
-  for (const p of peers.values()) step(p, dt, 160);
+  for (const p of peers.values()) if (!rideStep(p, dt)) step(p, dt, 160);
+  catStep(dt);
+  if (trungthu()) {
+    nextParade -= dt;
+    if (!parade && nextParade <= 0) { parade = newParade(); }
+    if (parade) {
+      if (now() - parade.sayAt > 5000 && parade.x > 200) sayOn(parade, pick(PARADE_SONGS));
+      if (!updateParade(parade, dt)) { parade = null; nextParade = rand(60, 100); }
+    }
+  } else parade = null;
+  if (bongda()) {
+    const ev = updateMatch(match, dt, now());
+    if (ev === 'home') { bots.forEach((b) => !b.hidden && sayOn(b, pick(CHEERS))); sayOn(staff, 'Vàooo! Đội nhà ghi bàn!'); burst(TV.x + TV.w / 2, TV.y, 40); }
+    if (ev === 'away') { bots.forEach((b) => !b.hidden && Math.random() < 0.6 && sayOn(b, pick(SIGHS))); }
+    if (ev === 'ft') {
+      if (match.home > match.away) { storm = newStorm(); sayOn(staff, `Đội nhà thắng ${match.home}-${match.away}! Đi bão thôi!`); bots.forEach((b) => !b.hidden && sayOn(b, 'Vô địch! Vô địch!')); }
+      else sayOn(staff, match.home === match.away ? 'Hòa rồi, tiếc ghê!' : 'Thua rồi, trận sau gỡ lại!');
+    }
+  }
+  if (storm && !updateStorm(storm, dt)) storm = null;
 
   // traffic
   nextBike -= dt;
@@ -260,12 +312,35 @@ function update(dt: number) {
   staffStep(dt);
 }
 
+// ---------- the café cat: naps, wanders, hops onto empty stools, hops off when someone wants the seat
+function catStep(dt: number) {
+  if (cat.seat !== null && seatTaken(cat.seat)) { sayOn(cat, 'Meo!'); cat.seat = null; cat.pose = 'walk'; cat.tx = rand(60, 900); cat.ty = rand(300, 430); }
+  const dx = cat.tx - cat.x, dy = cat.ty - cat.y, d = Math.hypot(dx, dy);
+  if (d > 2) { cat.pose = 'walk'; cat.dir = dx >= 0 ? 1 : -1; const s = Math.min(d, 48 * dt); cat.x += (dx / d) * s; cat.y += (dy / d) * s; return; }
+  if (cat.pose === 'walk') cat.pose = cat.seat !== null ? 'sit' : 'lie';
+  cat.next -= dt;
+  if (cat.next > 0) return;
+  cat.next = rand(10, 22);
+  const r = Math.random();
+  if (r < 0.35) { cat.seat = null; cat.tx = rand(60, 900); cat.ty = rand(300, 432); }
+  else if (r < 0.65) {
+    const free = SEATS.filter((s) => !seatTaken(s.id));
+    if (free.length) { const s = pick(free); cat.seat = s.id; cat.tx = s.x; cat.ty = s.y; }
+  } else if (r < 0.8) {
+    const p = [me, ...peers.values()].filter((a) => a.n)[0];
+    if (p) { cat.seat = null; cat.tx = p.x + 30; cat.ty = Math.min(432, p.y + 6); }
+  } else { cat.pose = 'lie'; }
+}
+
 // ---------- render
 function render(t: number) {
   const w = weather(), dk = darkness(), n = now();
   ctx.clearRect(0, 0, W, H);
   drawSky(ctx, dk, w.kind);
+  if (trungthu()) drawMoon(ctx, dk);
   drawStreet(ctx);
+  if (trungthu()) drawTrungThuBack(ctx, t);
+  if (bongda()) { drawFlags(ctx, t); drawTV(ctx, match, n); }
   const staffOut = staff.y > STAFF_DOOR.y - 30;
   const drawStaff = () => {
     drawPerson(ctx, { x: staff.x, y: staff.y, shirt: '#2E5E3E', apron: true, hair: '#17140F', walking: !!staff.task }, t);
@@ -280,7 +355,9 @@ function render(t: number) {
   TABLES.forEach((tb) => ents.push({ y: tb.y - 1, f: () => drawTable(ctx, tb) }));
   SEATS.forEach((s) => ents.push({ y: s.y - 0.5, f: () => drawStool(ctx, s) }));
   const people = [me, ...bots.filter((b) => !b.hidden), ...peers.values()].filter((p) => p.n);
+  parked.forEach((pk) => ents.push({ y: pk.y, f: () => drawParked(ctx, pk) }));
   for (const p of people) {
+    if (p.arrive) { const a = p.arrive; ents.push({ y: p.riding ? a.by + 10 : p.y, f: () => { drawArrival(ctx, a, p.c, t, !!p.riding); if (!p.riding) drawPerson(ctx, { x: p.x, y: p.y, shirt: p.c, walking: true }, t); } }); continue; }
     const sit = isSitting(p);
     const emote = n - p.emoAt < 2200 ? p.emo : '';
     const walking = Math.hypot(p.tx - p.x, p.ty - p.y) > 2;
@@ -293,7 +370,7 @@ function render(t: number) {
       ents.push({ y: tb.y - 0.9, f: () => drawCup(ctx, cx, tb.y - 20, MENU[p.dr!].color) });
     }
   }
-  ents.push({ y: cat.y, f: () => drawCat(ctx, cat, t, n) });
+  ents.push({ y: cat.pose === 'sit' && cat.seat !== null ? SEATS[cat.seat].y + 0.2 : cat.y, f: () => drawCat(ctx, cat, t, n) });
   if (staffOut) ents.push({ y: staff.y, f: drawStaff });
   ents.push({ y: ALTAR.y, f: () => drawAltar(ctx, t) });
   ents.push({ y: TELLER.y, f: () => drawTeller(ctx, t) });
@@ -302,7 +379,9 @@ function render(t: number) {
 
   if (vendor) drawVendor(ctx, vendor.def.kind, vendor.x, vendor.y, t);
   if (lion) drawLion(ctx, lion, t, n);
+  if (parade) drawParade(ctx, parade, t);
   bikes.forEach((b) => drawBike(ctx, b, dk));
+  if (storm) drawStorm(ctx, storm, t);
 
   if (w.kind !== 'sun') { ctx.fillStyle = w.kind === 'rain' ? 'rgba(40,50,64,.26)' : 'rgba(70,74,80,.16)'; ctx.fillRect(0, 0, W, H); }
   else if (dk < 0.1) { ctx.fillStyle = 'rgba(255,200,120,.06)'; ctx.fillRect(0, 0, W, H); }
@@ -336,6 +415,7 @@ function render(t: number) {
   drawBubble(ctx, cat.x + 14, cat.y - 34, cat.say, n - cat.sayAt);
   drawBubble(ctx, teller.x, teller.y - 90, teller.say, n - teller.sayAt);
   if (lion) drawBubble(ctx, lion.x - 10, LION_Y - 120, lion.say, n - lion.sayAt);
+  if (parade) drawBubble(ctx, parade.x - 90, 340, parade.say, n - parade.sayAt);
   drawRadial();
   if (vendor) drawBubble(ctx, vendor.x, vendor.y - 110, vendor.say, n - vendor.sayAt);
   if (order) {
@@ -372,7 +452,7 @@ function loop(t: number) {
 // ---------- input on the canvas
 function toWorld(e: PointerEvent) { const r = cv.getBoundingClientRect(); return { x: ((e.clientX - r.left) / r.width) * W, y: ((e.clientY - r.top) / r.height) * H }; }
 cv.addEventListener('pointerdown', (e) => {
-  if (!me.n) return;
+  if (!me.n || me.arrive) return;
   const p = toWorld(e);
   if (radial) {
     const hit = radialRects().find((r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h);
@@ -391,7 +471,8 @@ cv.addEventListener('pointerdown', (e) => {
   }
   me.pending = null;
   if (p.x > COUNTER.x - 20 && p.x < COUNTER.x + COUNTER.w + 20 && p.y > COUNTER.y - 40 && p.y < COUNTER.y + COUNTER.h + 20) return openMenu();
-  if (Math.hypot(p.x - cat.x, p.y - cat.y + 8) < 26) { cat.heartAt = now(); sayOn(cat, 'Meo~'); return; }
+  if (Math.hypot(p.x - cat.x, p.y - cat.y + (cat.pose === 'sit' ? 20 : 8)) < 26) { cat.heartAt = now(); sayOn(cat, pick(['Meo~', 'Meoo', 'Rừ rừ…'])); if (cat.pose === 'lie') { cat.next = 0.5; } return; }
+  if (bongda() && p.x > TV.x - 6 && p.x < TV.x + TV.w + 6 && p.y > TV.y - 6 && p.y < TV.y + TV.h + 14) { const l = pick(CHEERS); sayOn(me, l); net.say(l); return; }
   if (vendor && Math.abs(p.x - vendor.x) < 60 && p.y > 360) {
     sayOn(me, vendor.def.buy); net.say(vendor.def.buy);
     const v = vendor; setTimeout(() => { if (vendor === v) sayOn(v, v.def.reply); }, 1200);
@@ -420,10 +501,11 @@ function openMenu() {
   MENU.forEach((m, i) => {
     const li = document.createElement('li'), b = document.createElement('button');
     b.type = 'button';
-    const ok = !m.only || (m.only === 'hot' && w.tempC >= 33) || (m.only === 'rain' && w.kind === 'rain');
+    if (m.only === 'trungthu' && !trungthu()) return; // seasonal items only show in season
+    const ok = !m.only || m.only === 'trungthu' || (m.only === 'hot' && w.tempC >= 33) || (m.only === 'rain' && w.kind === 'rain');
     b.disabled = !ok || !!order;
     const a = document.createElement('span'); a.textContent = m.name;
-    if (m.only) { const s = document.createElement('small'); s.textContent = m.only === 'hot' ? 'Chỉ bán khi trời trên 33°C' : 'Chỉ bán khi trời mưa'; a.appendChild(s); }
+    if (m.only) { const s = document.createElement('small'); s.textContent = m.only === 'hot' ? 'Chỉ bán khi trời trên 33°C' : m.only === 'rain' ? 'Chỉ bán khi trời mưa' : 'Món mùa Trung thu'; a.appendChild(s); }
     const pr = document.createElement('span'); pr.className = 'pr'; pr.textContent = `${m.price}.000đ`;
     b.append(a, pr);
     b.addEventListener('click', () => {
@@ -845,9 +927,22 @@ $('hf').addEventListener('submit', (e) => {
   if (!v) return;
   me.n = v; store.set('vh_n', v); store.set('vh_c', me.c);
   show('hello', false);
-  sayOn(staff, `Chào ${v}! Bấm vào nhân vật của bạn để vẫy tay, chụp hình nha`);
-  enterRoom(roomCode);
+  const remembered = store.get('vh_travel');
+  if (remembered && store.get('vh_travel_skip') === '1') go(remembered as ArrivalKind);
+  else replay('travelov');
 });
+function go(kind: ArrivalKind) {
+  show('travelov', false);
+  arriveBy(kind);
+  enterRoom(roomCode);
+  setTimeout(() => sayOn(staff, `Chào ${me.n}! Bấm vào nhân vật của bạn để vẫy tay, chơi game nha`), 3000);
+}
+document.querySelectorAll<HTMLButtonElement>('[data-go]').forEach((b) => b.addEventListener('click', () => {
+  const k = b.dataset.go as ArrivalKind;
+  store.set('vh_travel', k);
+  store.set('vh_travel_skip', $<HTMLInputElement>('travelskip').checked ? '1' : '0');
+  go(k);
+}));
 
 $('roomc').textContent = `Mã phòng: ${roomCode}`;
 refreshWeather();

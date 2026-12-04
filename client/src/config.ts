@@ -22,7 +22,7 @@ export const SHOP = { x0: 440, x1: 700 };
 export const COUNTER = { x: 505, y: 222, w: 130, h: 46 };
 
 // Sample menu (until the real menu exists). only: weather-gated items.
-export interface MenuItem { name: string; price: number; color: string; only?: 'hot' | 'rain' }
+export interface MenuItem { name: string; price: number; color: string; only?: 'hot' | 'rain' | 'trungthu' }
 export const MENU: MenuItem[] = [
   { name: 'Cà phê đen đá', price: 20, color: '#3A2416' },
   { name: 'Cà phê sữa đá', price: 25, color: '#8A5A36' },
@@ -35,6 +35,8 @@ export const MENU: MenuItem[] = [
   { name: 'Trà tắc', price: 15, color: '#D8C24A' },
   { name: 'Đá me', price: 20, color: '#9A4A22', only: 'hot' },
   { name: 'Cacao nóng', price: 29, color: '#5A3422', only: 'rain' },
+  { name: 'Trà sen', price: 25, color: '#B7C98A', only: 'trungthu' },
+  { name: 'Bánh trung thu + trà', price: 45, color: '#C9873E', only: 'trungthu' },
 ];
 
 // Cities offered when the browser location is refused.

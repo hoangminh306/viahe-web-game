@@ -5,7 +5,7 @@ export type { GameKind, BaseState };
 
 export const MAX_PLAYERS_PER_ROOM = 12;
 export const SEAT_COUNT = 16;
-export const MENU_COUNT = 11;
+export const MENU_COUNT = 13;
 
 export type WeatherKind = 'sun' | 'cloud' | 'rain';
 
@@ -47,8 +47,10 @@ export type RpsPick = 'keo' | 'bua' | 'bao';
 
 export const EMOJIS = ['heart', 'haha', 'wow', 'sad', 'angry', 'like', 'party', 'fire', 'coffee', 'clap'] as const;
 export type EmojiKey = (typeof EMOJIS)[number];
-export type EmoteKind = 'wave' | 'cheers' | 'laugh' | EmojiKey;
-export const isEmote = (k: unknown): k is EmoteKind => k === 'wave' || k === 'cheers' || k === 'laugh' || (EMOJIS as readonly unknown[]).includes(k);
+export const ARRIVALS = ['arr_xeom', 'arr_xemay', 'arr_dibo'] as const; // how someone got to the café
+export type ArrivalKind = (typeof ARRIVALS)[number];
+export type EmoteKind = 'wave' | 'cheers' | 'laugh' | EmojiKey | ArrivalKind;
+export const isEmote = (k: unknown): k is EmoteKind => k === 'wave' || k === 'cheers' || k === 'laugh' || (EMOJIS as readonly unknown[]).includes(k) || (ARRIVALS as readonly unknown[]).includes(k);
 
 export const VOICE_MAX_MS = 15000;
 export const VOICE_AUDIO_MAX = 180000; // chars of the audio data: URL

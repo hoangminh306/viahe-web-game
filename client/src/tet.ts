@@ -18,7 +18,7 @@ export function nextTet(now = new Date()): number | null {
   return null;
 }
 
-export type DecorMode = 'auto' | 'tet' | 'none';
+export type DecorMode = 'auto' | 'tet' | 'trungthu' | 'bongda' | 'none';
 export function isTet(mode: DecorMode, now = new Date()): boolean {
   if (mode !== 'auto') return mode === 'tet';
   const t = nextTet(now);

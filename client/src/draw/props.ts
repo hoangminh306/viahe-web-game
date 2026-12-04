@@ -18,22 +18,52 @@ export function drawStool(ctx: Ctx, s: Seat) {
   ctx.fillStyle = 'rgba(0,0,0,.2)'; circle(ctx, s.x, s.y - 4, 3); ctx.fill();
 }
 
-export interface Cat { x: number; y: number; heartAt: number }
+export interface Cat { x: number; y: number; heartAt: number; pose?: 'lie' | 'walk' | 'sit'; dir?: 1 | -1 }
+// The café cat: lying (tail swishing), walking (legs moving), or sitting upright on a stool.
 export function drawCat(ctx: Ctx, c: Cat, t: number, now: number) {
-  shadow(ctx, c.x, c.y + 2, 18, 4);
-  ctx.fillStyle = '#E39A4C';
-  ellipse(ctx, c.x, c.y - 6, 18, 9); ctx.fill();
-  circle(ctx, c.x + 15, c.y - 12, 8); ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(c.x + 10, c.y - 18); ctx.lineTo(c.x + 12, c.y - 26); ctx.lineTo(c.x + 16, c.y - 19);
-  ctx.moveTo(c.x + 15, c.y - 19); ctx.lineTo(c.x + 20, c.y - 26); ctx.lineTo(c.x + 22, c.y - 17);
-  ctx.fill();
-  ctx.fillStyle = '#C97A34'; ctx.fillRect(c.x - 6, c.y - 13, 3, 8); ctx.fillRect(c.x + 1, c.y - 14, 3, 8);
-  ctx.strokeStyle = '#E39A4C'; ctx.lineWidth = 4; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(c.x - 16, c.y - 4); ctx.quadraticCurveTo(c.x - 30, c.y - 4 + Math.sin(t * 2) * 4, c.x - 26, c.y - 16); ctx.stroke();
-  ctx.fillStyle = '#17140F'; ctx.fillRect(c.x + 11, c.y - 13, 4, 1.5); ctx.fillRect(c.x + 17, c.y - 13, 4, 1.5);
+  const pose = c.pose ?? 'lie', d = c.dir ?? 1;
+  const fur = '#E39A4C', dark = '#C97A34';
+  ctx.save(); ctx.translate(c.x, c.y); ctx.scale(d, 1);
+  if (pose === 'sit') {
+    ctx.translate(0, -12);
+    shadow(ctx, 0, 14, 12, 3);
+    ctx.fillStyle = fur; ellipse(ctx, 0, 2, 10, 12); ctx.fill();
+    circle(ctx, 2, -12, 8); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-3, -18); ctx.lineTo(-2, -26); ctx.lineTo(2, -19); ctx.moveTo(3, -19); ctx.lineTo(7, -26); ctx.lineTo(9, -16); ctx.fill();
+    ctx.strokeStyle = fur; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-8, 10); ctx.quadraticCurveTo(-20, 8 + Math.sin(t * 2) * 3, -16, -2); ctx.stroke();
+    ctx.fillStyle = dark; ctx.fillRect(-3, -4, 3, 7);
+    ctx.fillStyle = '#17140F'; ctx.fillRect(-1, -13, 3, 1.5); ctx.fillRect(5, -13, 3, 1.5);
+  } else if (pose === 'walk') {
+    shadow(ctx, 0, 2, 18, 4);
+    const k = Math.sin(t * 12) * 3;
+    ctx.fillStyle = dark; ctx.fillRect(-12, -6 + k / 2, 3, 8 - k / 2); ctx.fillRect(8, -6 - k / 2, 3, 8 + k / 2);
+    ctx.fillStyle = fur; ctx.fillRect(-8, -6 - k / 2, 3, 8 + k / 2); ctx.fillRect(4, -6 + k / 2, 3, 8 - k / 2);
+    ellipse(ctx, 0, -10, 17, 8); ctx.fill();
+    circle(ctx, 16, -18, 8); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(11, -24); ctx.lineTo(13, -32); ctx.lineTo(17, -25); ctx.moveTo(16, -25); ctx.lineTo(21, -32); ctx.lineTo(23, -23); ctx.fill();
+    ctx.strokeStyle = fur; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-15, -12); ctx.quadraticCurveTo(-26, -22, -22 + Math.sin(t * 6) * 3, -30); ctx.stroke();
+    ctx.fillStyle = '#17140F'; circle(ctx, 19, -19, 1.5); ctx.fill();
+  } else {
+    shadow(ctx, 0, 2, 18, 4);
+    ctx.fillStyle = fur;
+    ellipse(ctx, 0, -6, 18, 9); ctx.fill();
+    circle(ctx, 15, -12, 8); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(10, -18); ctx.lineTo(12, -26); ctx.lineTo(16, -19);
+    ctx.moveTo(15, -19); ctx.lineTo(20, -26); ctx.lineTo(22, -17);
+    ctx.fill();
+    ctx.fillStyle = dark; ctx.fillRect(-6, -13, 3, 8); ctx.fillRect(1, -14, 3, 8);
+    ctx.strokeStyle = fur; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-16, -4); ctx.quadraticCurveTo(-30, -4 + Math.sin(t * 2) * 4, -26, -16); ctx.stroke();
+    ctx.fillStyle = '#17140F'; ctx.fillRect(11, -13, 4, 1.5); ctx.fillRect(17, -13, 4, 1.5);
+    // z z z
+    ctx.fillStyle = 'rgba(23,20,15,.5)'; ctx.font = `700 ${10 + (t % 2) * 3}px ${FONT}`; ctx.textAlign = 'center'; ctx.fillText('z', 26, -30 - (t % 2) * 6);
+  }
+  ctx.restore();
   const age = now - c.heartAt;
-  if (age < 1500) { ctx.fillStyle = '#D94A5A'; ctx.font = `700 18px ${FONT}`; ctx.textAlign = 'center'; ctx.fillText('♥', c.x + 14, c.y - 34 - age / 60); }
+  if (age < 1500) { ctx.fillStyle = '#D94A5A'; ctx.font = `700 18px ${FONT}`; ctx.textAlign = 'center'; ctx.fillText('♥', c.x + 14 * d, c.y - 34 - age / 60); }
 }
 
 export interface Bike { x: number; y: number; dir: 1 | -1; v: number; body: string; helmet: string; pillion: boolean }

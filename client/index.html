@@ -32,7 +32,7 @@
     <div class="row mt">
       <select id="citysel" aria-label="Thành phố"></select>
       <button class="btn" type="button" id="locb">Dùng vị trí của tôi</button>
-      <select id="decsel" aria-label="Trang trí"><option value="auto">Trang trí: tự động</option><option value="tet">Trang trí: Tết</option><option value="none">Trang trí: thường</option></select>
+      <select id="decsel" aria-label="Trang trí"><option value="auto">Trang trí: tự động</option><option value="tet">Trang trí: Tết</option><option value="trungthu">Trang trí: Trung thu</option><option value="bongda">Mùa bóng đá</option><option value="none">Trang trí: thường</option></select>
       <select id="wsel" aria-label="Thời tiết"><option value="auto">Thời tiết thật</option><option value="sun">Thử: Nắng</option><option value="cloud">Thử: Âm u</option><option value="rain">Thử: Mưa</option></select>
     </div>
   </div>
@@ -43,6 +43,15 @@
   <h2>Ghé VIAHE ngồi chút nha</h2><p>Bạn tên gì, mặc áo màu gì?</p>
   <form id="hf"><input id="nm" maxlength="16" placeholder="Tên của bạn" class="full" required>
   <div class="sw" id="sw"></div><button class="btn pri full" type="submit">Vào quán</button></form>
+</div></div>
+<div class="ov" id="travelov"><div class="dlg reveal">
+  <h2>Bạn đến quán bằng gì?</h2><p>Chọn một cách, lát nữa bạn sẽ thấy mình tới quán.</p>
+  <div class="travel">
+    <button type="button" data-go="arr_xeom"><span>🛵</span><b>Xe ôm công nghệ</b><small>Bác tài xe xanh chở tới</small></button>
+    <button type="button" data-go="arr_xemay"><span>🏍️</span><b>Tự chạy xe máy</b><small>Dựng xe ngay lề đường</small></button>
+    <button type="button" data-go="arr_dibo"><span>🚶</span><b>Đi bộ</b><small>Nhà gần, đi bộ cho khỏe</small></button>
+  </div>
+  <label class="small"><input type="checkbox" id="travelskip"> Lần sau đi luôn bằng cách này, khỏi hỏi</label>
 </div></div>
 <div class="ov" id="menuov"><div class="dlg">
   <h2>Menu VIAHE</h2><p>Menu mẫu. Gọi xong nhân viên pha rồi bưng ra tận bàn.</p>
