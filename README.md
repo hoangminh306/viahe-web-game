@@ -26,10 +26,13 @@ Game gồm 2 phần, đưa lên 2 nơi:
    - Root Directory: `server` · Build Command: `npm install` · Start Command: `npm start`.
    - Sau khi chạy, bạn có địa chỉ dạng `https://viahe-server.onrender.com`.
    - Gói Free sẽ "ngủ" khi không có ai vào, người đầu tiên vào phải chờ khoảng 30–60 giây.
-2. **Trang game** (`client/`) lên **Vercel**:
-   - Import repo → Root Directory: `client` → Framework: Vite.
-   - Environment Variable: `VITE_SERVER_URL = wss://viahe-server.onrender.com` (đổi `https` thành `wss`).
-   - Tên miền miễn phí dạng `viahe.vercel.app`.
+2. **Trang game** (`client/`) lên **Cloudflare Pages** (miễn phí, được dùng cho mục đích kinh doanh, không giới hạn băng thông):
+   - Vào dash.cloudflare.com → Workers & Pages → Create → Pages → Connect to Git → chọn repo này.
+   - Build command: `npm run build` · Build output directory: `client/dist` · Root directory: để trống.
+   - Environment variables: `VITE_SERVER_URL = wss://viahe-server.onrender.com` (đổi `https` của Render thành `wss`) và `NODE_VERSION = 20`.
+   - Tên miền miễn phí dạng `viahe.pages.dev`.
+
+   Không dùng gói Hobby (miễn phí) của Vercel: gói đó chỉ cho dự án cá nhân, phi thương mại, còn VIAHE quảng bá quán và nhận ủng hộ.
 
 ## Làm tiếp với Claude Code
 

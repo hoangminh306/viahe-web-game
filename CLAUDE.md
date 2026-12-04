@@ -38,7 +38,7 @@ Art direction decided: 2D "cozy", chibi characters, AI-generated art later repla
 ## Product decisions already made
 
 - Real café not open yet: no vouchers, no "Giao thật" delivery button for now.
-- Free domain first (e.g. `viahe.vercel.app` for the client).
+- Free hosting first: client on Cloudflare Pages (`viahe.pages.dev`), server on Render free. Not Vercel Hobby (non-commercial only).
 - Don't use Grab / Xanh SM names or logos; call it "xe ôm công nghệ" / "xe xanh".
 - Photos of real faces: room-only by default; public wall only if everyone in the photo agrees.
 - Gambling-like games (bầu cua, tiến lên) use in-game coins only, never real money.
