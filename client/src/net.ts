@@ -16,6 +16,7 @@ export interface NetHandlers {
   photoCall(session: string, table: number, ids: string[], ms: number): void;
   photo(p: Photo): void;
   photos(list: Photo[]): void;
+  voice(id: string, audio: string, text: string, ms: number): void;
 }
 
 export class Net {
@@ -58,6 +59,7 @@ export class Net {
       else if (m.t === 'photo_call') this.h.photoCall(m.session, m.table, m.ids, m.ms);
       else if (m.t === 'photo') this.h.photo(m.photo);
       else if (m.t === 'photos') this.h.photos(m.list);
+      else if (m.t === 'voice') this.h.voice(m.id, m.audio, m.text, m.ms);
     };
     ws.onclose = () => {
       if (this.ws !== ws) return;
@@ -87,6 +89,7 @@ export class Net {
   weather(w: RoomWeather) { this.send({ t: 'weather', w }); }
   rpsStart() { this.send({ t: 'rps_start' }); }
   rpsPick(pick: RpsPick) { this.send({ t: 'rps_pick', pick }); }
+  voice(audio: string, text: string, ms: number) { this.send({ t: 'voice', audio, text, ms }); }
   photoStart() { this.send({ t: 'photo_start' }); }
   photoPart(session: string, img: string | null) { this.send({ t: 'photo_part', session, img }); }
   get online() { return this.status === 'online'; }

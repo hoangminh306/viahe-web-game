@@ -14,7 +14,10 @@ import { RpsPanel, resolveLocal, randomPick, PICK_MS } from './games/rps';
 import { drawHandBadge } from './draw/hands';
 import { ALTAR, TELLER, drawAltar, drawTeller, drawShake, burst, drawBits } from './draw/spots';
 import { snapSelfie, renderPhoto } from './games/photo';
-import { PHOTO_COUNTDOWN_MS, type RpsPick, type Photo, type PhotoPart } from '../../shared/protocol';
+import { ensurePermission } from './permission';
+import { PushToTalk, play } from './voice';
+import { EMOJI, isEmoji, drawEmoji, drawTalking, EMOJI_MS } from './draw/emoji';
+import { PHOTO_COUNTDOWN_MS, EMOJIS, type RpsPick, type Photo, type PhotoPart } from '../../shared/protocol';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const store = {
@@ -39,13 +42,15 @@ interface Actor {
   say: string; sayAt: number; emo: string; emoAt: number;
   kind: 'me' | 'npc' | 'player';
   lines?: string[]; next?: number; hidden?: boolean;
-  jumpAt?: number; shakeAt?: number; pending?: 'xam' | 'bai' | null;
+  jumpAt?: number; shakeAt?: number; pending?: 'xam' | 'bai' | null; talkUntil?: number;
 }
 const actor = (o: Partial<Actor> & Pick<Actor, 'id' | 'n' | 'c' | 'kind'>): Actor => ({
   x: 560, y: 300, tx: 560, ty: 300, seat: null, goSeat: null, dr: null, say: '', sayAt: -1e9, emo: '', emoAt: -1e9, ...o,
 });
 
-const me = actor({ id: 'me', n: store.get('vh_n') ?? '', c: store.get('vh_c') ?? SHIRTS[0], kind: 'me' });
+const spawnX = Math.round(rand(470, 660));
+const me = actor({ id: 'me', n: store.get('vh_n') ?? '', c: store.get('vh_c') ?? SHIRTS[0], kind: 'me', x: spawnX, tx: spawnX, y: 300 + Math.round(rand(0, 30)) });
+me.ty = me.y;
 const bots: Actor[] = [
   actor({ id: 'b1', n: 'Chú Tư', c: '#6B5B45', kind: 'npc', x: 200, tx: 200, lines: ['Trời nay oi quá ha', 'Ly đen đá như cũ nghen', 'Hồi đó quán vỉa hè đông lắm'] }),
   actor({ id: 'b2', n: 'Bé Na', c: '#D97A9A', kind: 'npc', x: 450, y: 330, tx: 450, ty: 330, lines: ['Trà sữa ở đây ngon xỉu', 'Mai thi rồi mà ngồi đây nè', 'Ai chơi oẳn tù tì hông?'] }),
@@ -137,6 +142,13 @@ const net = new Net(serverUrl, {
   photoCall(session, _table, ids, ms) { photoCall(session, ids, ms); },
   photo(p) { addPhoto(p, p.parts.some((x) => x.id === myId)); },
   photos(list) { list.forEach((p) => addPhoto(p, false)); },
+  voice(id, audio, text, ms) {
+    const a = peers.get(id);
+    if (!a) return;
+    play(audio);
+    a.talkUntil = now() + ms;
+    sayOn(a, text || '🎤 …');
+  },
 });
 function pushMove(force = false) { if (me.n) net.move(me.x, me.y, me.tx, me.ty, me.goSeat ?? me.seat, force); }
 
@@ -230,7 +242,7 @@ function render(t: number) {
     const walking = Math.hypot(p.tx - p.x, p.ty - p.y) > 2;
     const ja = n - (p.jumpAt ?? -1e9);
     const lift = ja < 2400 ? Math.abs(Math.sin((ja / 400) * Math.PI)) * 28 : 0;
-    ents.push({ y: p.y, f: () => drawPerson(ctx, { x: p.x, y: p.y, shirt: p.c, sitting: sit && lift === 0, walking, emote: lift ? 'wave' : emote, hair: p.kind === 'npc' ? '#4A3A2C' : undefined, aodai: tet, lift }, t) });
+    ents.push({ y: p.y, f: () => drawPerson(ctx, { x: p.x, y: p.y, shirt: p.c, sitting: sit && lift === 0, walking, emote: lift ? 'wave' : isEmoji(emote) ? '' : emote, hair: p.kind === 'npc' ? '#4A3A2C' : undefined, aodai: tet, lift }, t) });
     if (p.dr !== null && sit && MENU[p.dr]) {
       const s = SEATS[p.seat!], tb = TABLES[s.t];
       const cx = tb.x + (s.x - tb.x) * 0.45;
@@ -267,6 +279,11 @@ function render(t: number) {
       const a = id === 'staff' ? null : actorOf(id);
       if (a) drawHandBadge(ctx, p, a.x, (isSitting(a) ? a.y - 10 : a.y) - 90, age, reveal.out.has(id));
     }
+  }
+  for (const p of people) {
+    const head = (isSitting(p) ? p.y - 10 : p.y) - 64;
+    if (isEmoji(p.emo)) drawEmoji(ctx, p.emo, p.x, head, n - p.emoAt);
+    if ((p === me && ptt.recording) || (p.talkUntil ?? 0) > n) drawTalking(ctx, p.x + 22, head + 6, t);
   }
   for (const p of people) drawNameTag(ctx, p.x, p.y, p.kind === 'me' ? `${p.n} (bạn)` : p.n, p.kind);
   for (const p of people) drawBubble(ctx, p.x, (isSitting(p) ? p.y - 10 : p.y) - 70, p.say, n - p.sayAt);
@@ -394,6 +411,52 @@ $('chatf').addEventListener('submit', (e) => {
   if (!v || !me.n) return;
   sayOn(me, v); net.say(v); inp.value = '';
 });
+
+// ---------- emoji reactions
+const emojiBar = $('emojis');
+for (const k of EMOJIS) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = EMOJI[k].g; b.setAttribute('aria-label', EMOJI[k].label); b.title = EMOJI[k].label;
+  b.addEventListener('click', () => {
+    if (!me.n) return;
+    me.emo = k; me.emoAt = now(); net.emo(k);
+    if (k === 'party') burst(me.x, me.y - 70, 24);
+  });
+  emojiBar.appendChild(b);
+}
+void EMOJI_MS;
+
+// ---------- push-to-talk
+const ptt = new PushToTalk();
+const micb = $<HTMLButtonElement>('micb'), miclbl = $('miclbl');
+let micTimer = 0, micArmed = false;
+navigator.permissions?.query({ name: 'microphone' as PermissionName }).then((st) => { micArmed = st.state === 'granted'; }, () => {});
+async function micDown(e: Event) {
+  e.preventDefault();
+  if (!me.n || ptt.recording) return;
+  if (!micArmed) { micArmed = await ensurePermission('microphone'); return; } // first time: just ask
+  if (!(await ptt.start())) { micArmed = false; return; }
+  micb.classList.add('rec');
+  const t0 = now();
+  micTimer = window.setInterval(() => { miclbl.textContent = `Đang nói… ${Math.floor((now() - t0) / 1000)}s`; }, 250);
+  miclbl.textContent = 'Đang nói… 0s';
+}
+async function micUp() {
+  if (!ptt.recording) return;
+  clearInterval(micTimer); micb.classList.remove('rec'); miclbl.textContent = 'Đang gửi…';
+  const clip = await ptt.stop();
+  miclbl.textContent = 'Giữ để nói';
+  if (!clip) { sayOn(staff, 'Giữ nút lâu hơn chút rồi nói nha!'); return; }
+  sayOn(me, clip.text || '🎤 …');
+  net.voice(clip.audio, clip.text, clip.ms);
+}
+ptt.onAutoStop = () => { void micUp(); };
+micb.addEventListener('pointerdown', micDown);
+micb.addEventListener('pointerup', micUp);
+micb.addEventListener('pointercancel', micUp);
+micb.addEventListener('pointerleave', micUp);
+micb.addEventListener('contextmenu', (e) => e.preventDefault());
+window.addEventListener('blur', () => { void micUp(); });
 
 // ---------- weather controls
 const citysel = $<HTMLSelectElement>('citysel');
@@ -595,7 +658,8 @@ async function photoCall(session: string, ids: string[], ms: number, local = fal
   sayOn(staff, 'Nhìn vô đây nè, cười lên!');
   if (!ids.includes(meKey) || photoBusy) return;
   photoBusy = true;
-  const img = await snapSelfie(ms);
+  const allowed = await ensurePermission('camera');
+  const img = await snapSelfie(ms, allowed);
   photoBusy = false;
   if (!local) { net.photoPart(session, img); return; }
   const parts: PhotoPart[] = ids.map((id) => {

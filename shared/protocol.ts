@@ -36,11 +36,19 @@ export type ClientMsg =
   | { t: 'rps_start' }
   | { t: 'rps_pick'; pick: RpsPick }
   | { t: 'photo_start' }
-  | { t: 'photo_part'; session: string; img: string | null };
+  | { t: 'photo_part'; session: string; img: string | null }
+  | { t: 'voice'; audio: string; text: string; ms: number };
 
 export type RpsPick = 'keo' | 'bua' | 'bao';
 
-export type EmoteKind = 'wave' | 'cheers' | 'laugh';
+export const EMOJIS = ['heart', 'haha', 'wow', 'sad', 'angry', 'like', 'party', 'fire', 'coffee', 'clap'] as const;
+export type EmojiKey = (typeof EMOJIS)[number];
+export type EmoteKind = 'wave' | 'cheers' | 'laugh' | EmojiKey;
+export const isEmote = (k: unknown): k is EmoteKind => k === 'wave' || k === 'cheers' || k === 'laugh' || (EMOJIS as readonly unknown[]).includes(k);
+
+export const VOICE_MAX_MS = 15000;
+export const VOICE_AUDIO_MAX = 180000; // chars of the audio data: URL
+export const AUDIO_RE = /^data:audio\/(webm|ogg|mp4|mpeg)(;codecs=[a-z0-9.,]+)?;base64,[A-Za-z0-9+/=]+$/;
 
 // server -> client
 export type ServerMsg =
@@ -53,6 +61,7 @@ export type ServerMsg =
   | { t: 'photo_call'; session: string; table: number; ids: string[]; ms: number }
   | { t: 'photo'; photo: Photo }
   | { t: 'photos'; list: Photo[] }
+  | { t: 'voice'; id: string; audio: string; text: string; ms: number }
   | { t: 'error'; code: 'full' | 'bad_room' | 'bad_name' | 'rate' | 'seat_taken' | 'rps_alone' | 'rps_busy' | 'rps_not_seated' | 'photo_busy' | 'photo_not_seated' };
 
 export interface PhotoPart { id: string; n: string; c: string; seat: number | null; dr: number | null; img: string | null }

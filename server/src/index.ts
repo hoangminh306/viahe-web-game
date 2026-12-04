@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
 import {
-  MAX_PLAYERS_PER_ROOM, SEAT_COUNT, MENU_COUNT, ROOM_RE, COLOR_RE, SEATS_PER_TABLE, PHOTO_IMG_MAX, PHOTO_COUNTDOWN_MS,
+  MAX_PLAYERS_PER_ROOM, SEAT_COUNT, MENU_COUNT, ROOM_RE, COLOR_RE, SEATS_PER_TABLE, PHOTO_IMG_MAX, PHOTO_COUNTDOWN_MS, VOICE_MAX_MS, VOICE_AUDIO_MAX, AUDIO_RE, isEmote,
   type ClientMsg, type ServerMsg, type PlayerState, type RoomWeather, type EmoteKind, type Photo, type PhotoPart,
 } from '../../shared/protocol.ts';
 import { cleanText } from './filter.ts';
@@ -20,6 +20,7 @@ interface Client {
   room: Room | null;
   lastSay: number;
   lastPhoto: number;
+  lastVoice: number;
   alive: boolean;
 }
 
@@ -165,7 +166,7 @@ function handle(c: Client, msg: ClientMsg) {
     }
     case 'emo': {
       if (!c.room) return;
-      const k: EmoteKind = msg.k === 'cheers' || msg.k === 'laugh' ? msg.k : 'wave';
+      const k: EmoteKind = isEmote(msg.k) ? msg.k : 'wave';
       broadcast(c.room, { t: 'emo', id: s.id, k });
       return;
     }
@@ -214,6 +215,18 @@ function handle(c: Client, msg: ClientMsg) {
       if (shoot.parts.size === shoot.ids.length) finishPhoto(room, shoot);
       return;
     }
+    case 'voice': {
+      const room = c.room;
+      if (!room) return;
+      const t = Date.now();
+      if (t - c.lastVoice < 1500) return send(c.ws, { t: 'error', code: 'rate' });
+      if (typeof msg.audio !== 'string' || msg.audio.length > VOICE_AUDIO_MAX || !AUDIO_RE.test(msg.audio)) return;
+      c.lastVoice = t;
+      const text = cleanText(String(msg.text ?? '')).slice(0, 160).trim();
+      const ms = clamp(msg.ms, 300, VOICE_MAX_MS);
+      for (const o of room.clients) if (o !== c) send(o.ws, { t: 'voice', id: s.id, audio: msg.audio, text, ms });
+      return;
+    }
     case 'weather': {
       // Only the host's weather counts: the café follows the host's city.
       if (!c.room || c.room.host !== c || !msg.w) return;
@@ -230,11 +243,11 @@ const http = createServer((req, res) => {
   res.writeHead(200, { 'content-type': 'text/plain' });
   res.end(`viahe-online ok · ${rooms.size} rooms`);
 });
-const wss = new WebSocketServer({ server: http, maxPayload: 96 * 1024 });
+const wss = new WebSocketServer({ server: http, maxPayload: 256 * 1024 });
 
 wss.on('connection', (ws) => {
   const c: Client = {
-    ws, room: null, lastSay: 0, lastPhoto: 0, alive: true,
+    ws, room: null, lastSay: 0, lastPhoto: 0, lastVoice: 0, alive: true,
     state: { id: randomUUID().slice(0, 8), n: '', c: '#C46A2B', x: 560, y: 300, tx: 560, ty: 300, seat: null, dr: null },
   };
   ws.on('pong', () => { c.alive = true; });

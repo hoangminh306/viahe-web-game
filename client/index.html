@@ -22,6 +22,8 @@
   <div class="panel">
     <p class="lbl">Nói chuyện</p>
     <form class="row" id="chatf"><input id="msg" maxlength="80" placeholder="Nói gì đó với cả quán…" autocomplete="off"><button class="btn pri" type="submit">Gửi</button></form>
+    <div class="row mt"><button class="mic" id="micb" type="button" aria-label="Giữ để nói"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span id="miclbl">Giữ để nói</span></button>
+    <div class="emojis" id="emojis" role="group" aria-label="Thả emoji"></div></div>
   </div>
   <div class="panel">
     <p class="lbl">Phòng của bạn</p>
@@ -69,6 +71,11 @@
 <div class="ov" id="photoov"><div class="dlg camdlg">
   <div class="cam"><video id="pvideo" playsinline muted></video><div class="pnum" id="pnum"></div></div>
   <p id="pmsg" class="small"></p>
+</div></div>
+<div class="ov" id="permov"><div class="dlg reveal permdlg">
+  <div class="permicon" id="permicon" aria-hidden="true"></div>
+  <h2 id="permtitle"></h2><p id="permbody"></p>
+  <div class="row"><button class="btn pri" type="button" id="permallow"></button><button class="btn" type="button" id="permskip"></button></div>
 </div></div>
 <div class="ov" id="viewov"><div class="dlg reveal photodlg">
   <button class="x" type="button" data-close aria-label="Đóng">×</button>

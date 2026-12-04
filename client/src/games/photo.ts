@@ -93,12 +93,13 @@ function encode(c: HTMLCanvasElement): string | null {
 }
 
 // Opens the camera panel, counts down, snaps and cuts out the selfie. Resolves null without a camera.
-export async function snapSelfie(countdownMs: number): Promise<string | null> {
+export async function snapSelfie(countdownMs: number, useCamera = true): Promise<string | null> {
   const ov = $('photoov'), video = $('pvideo') as HTMLVideoElement, num = $('pnum'), msg = $('pmsg');
   ov.classList.add('on'); ov.classList.remove('flash');
   msg.textContent = 'Đang mở camera… cười lên nào!';
   let stream: MediaStream | null = null;
   try {
+    if (!useCamera) throw new Error('camera declined');
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 640, height: 480 }, audio: false });
     video.srcObject = stream; await video.play();
     video.hidden = false;
