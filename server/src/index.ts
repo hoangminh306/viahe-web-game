@@ -292,7 +292,8 @@ wss.on('connection', (ws) => {
 function sendGame(room: Room, g: TableGame) {
   if (g.s.v === g.sentV) return;
   g.sentV = g.s.v; g.sentAt = Date.now();
-  broadcast(room, { t: 'game', table: g.table, state: g.s, now: Date.now() });
+  if (!g.eng.view) { broadcast(room, { t: 'game', table: g.table, state: g.s, now: Date.now() }); return; }
+  for (const c of room.clients) send(c.ws, { t: 'game', table: g.table, state: g.eng.view(g.s, c.state.id), now: Date.now() });
 }
 
 // Table games tick at 60 Hz; a finished game stays on screen 6 s, then is cleared.

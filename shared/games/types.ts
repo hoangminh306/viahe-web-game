@@ -1,6 +1,6 @@
 // A table game is a plain state object plus rules that mutate it. The server runs it for real rooms;
 // the client runs the same rules offline (preview) with NPC players.
-export type GameKind = 'baucua' | 'caro' | 'noitu' | 'hockey';
+export type GameKind = 'baucua' | 'caro' | 'noitu' | 'hockey' | 'dovui' | 'oanquan' | 'cotuong' | 'tienlen';
 
 export interface BaseState {
   kind: GameKind;
@@ -18,6 +18,7 @@ export interface Engine<S extends BaseState> {
   init(players: string[], now: number): S;
   act(s: S, id: string, a: unknown, now: number): void;
   tick(s: S, now: number, dt: number): void;
+  view?(s: S, id: string): S; // what one player may see, when hands are secret
   hz: number; // how often a running game should be broadcast even without actions (0 = only on change)
 }
 

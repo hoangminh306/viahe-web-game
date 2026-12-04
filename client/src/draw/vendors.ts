@@ -1,5 +1,6 @@
 // Street vendors (bán hàng rong), each with its own cart style, call and reply.
 import { type Ctx, rr, circle, ellipse, shadow, FONT } from './util';
+import { art } from './art';
 import { drawPerson } from './people';
 
 export type VendorKind = 'kem' | 'bap' | 'banhmi' | 'che' | 'xoi' | 'banhtrang' | 'veso' | 'hoatet';
@@ -27,6 +28,7 @@ const label = (ctx: Ctx, text: string, x: number, y: number, w: number, bg: stri
 
 // x is the cart centre, y the ground line. Seller walks behind (to the right, pushing leftwards).
 export function drawVendor(ctx: Ctx, kind: VendorKind, x: number, y: number, t: number) {
+  if (art(ctx, `vendor-${kind}`, x + 10, y + 2 + Math.abs(Math.sin(t * 8)) * -1.5)) return;
   const walking = true;
   switch (kind) {
     case 'kem': {

@@ -10,9 +10,17 @@ import { baucuaView } from './views/baucua';
 import { caroView } from './views/caro';
 import { noituView } from './views/noitu';
 import { hockeyView } from './views/hockey';
+import { dovuiView } from './views/dovui';
+import { oanquanView } from './views/oanquan';
+import { cotuongView } from './views/cotuong';
+import { tienlenView } from './views/tienlen';
+import { peekAnswer, type DoVui } from '../../../shared/games/dovui.ts';
+import { oaqBot, type OAnQuan } from '../../../shared/games/oanquan.ts';
+import { xqBot, type CoTuong } from '../../../shared/games/cotuong.ts';
+import { tlBot, type TienLen } from '../../../shared/games/tienlen.ts';
 
-const VIEWS: Record<GameKind, (root: HTMLElement, ctx: ViewCtx) => View> = { baucua: baucuaView, caro: caroView, noitu: noituView, hockey: hockeyView };
-export const GAME_TITLE: Record<GameKind, string> = { baucua: 'Bầu cua', caro: 'Cờ caro', noitu: 'Nối từ', hockey: 'Air hockey' };
+const VIEWS: Record<GameKind, (root: HTMLElement, ctx: ViewCtx) => View> = { baucua: baucuaView, caro: caroView, noitu: noituView, hockey: hockeyView, dovui: dovuiView, oanquan: oanquanView, cotuong: cotuongView, tienlen: tienlenView };
+export const GAME_TITLE: Record<GameKind, string> = { baucua: 'Bầu cua', caro: 'Cờ caro', noitu: 'Nối từ', hockey: 'Air hockey', dovui: 'Đố vui Việt Nam', oanquan: 'Ô ăn quan', cotuong: 'Cờ tướng', tienlen: 'Tiến lên' };
 
 export class GameOverlay {
   private ov = document.getElementById('gameov')!;
@@ -21,6 +29,7 @@ export class GameOverlay {
   private view: View | null = null;
   private kind: GameKind | null = null;
   private endedV = -1;
+  private gen = 0; // bumped per game so a late timer from the last game can't hide the next one
   hidden = false; // the viewer closed it (spectating from the street)
   last: BaseState | null = null;
 
@@ -46,7 +55,7 @@ export class GameOverlay {
       this.kind = s.kind;
       this.view = VIEWS[s.kind](this.body, this.ctx);
       this.title.textContent = GAME_TITLE[s.kind];
-      this.hidden = false; this.endedV = -1;
+      this.hidden = false; this.endedV = -1; this.gen++;
       const d = this.ov.querySelector('.dlg'); d?.classList.remove('reveal'); void (d as HTMLElement)?.offsetWidth; d?.classList.add('reveal');
     }
     this.view.update(s);
@@ -54,12 +63,13 @@ export class GameOverlay {
     // Show the result for a moment, then step aside so the win can be celebrated in the café.
     if (s.over && this.endedV < 0) {
       this.endedV = s.v;
-      setTimeout(() => { this.hidden = true; this.ov.classList.remove('on'); this.onOver(s); }, 1800);
+      const g = this.gen;
+      setTimeout(() => { if (g !== this.gen) return; this.hidden = true; this.ov.classList.remove('on'); this.onOver(s); }, 1800);
     }
   }
 
   close() {
-    this.view?.destroy(); this.view = null; this.kind = null; this.last = null;
+    this.view?.destroy(); this.view = null; this.kind = null; this.last = null; this.gen++;
     this.ov.classList.remove('on');
   }
   get open() { return this.ov.classList.contains('on'); }
@@ -76,9 +86,11 @@ export class LocalGame {
   constructor(kind: GameKind, players: string[], private bots: string[], private onState: (s: BaseState | null) => void) {
     this.s = ENGINES[kind].init(players, Date.now());
     this.timer = window.setInterval(() => this.step(), 1000 / 60);
-    onState(this.s);
+    this.emit();
   }
-  act(id: string, a: unknown) { ENGINES[this.s.kind].act(this.s, id, a, Date.now()); this.onState(this.s); }
+  // what I may see (hidden hands stay hidden offline too)
+  private emit() { const e = ENGINES[this.s.kind]; this.onState(e.view ? e.view(this.s, 'me') : this.s); }
+  act(id: string, a: unknown) { ENGINES[this.s.kind].act(this.s, id, a, Date.now()); this.emit(); }
   stop() { clearInterval(this.timer); }
 
   private step() {
@@ -87,7 +99,7 @@ export class LocalGame {
     if (!this.s.over) { ENGINES[this.s.kind].tick(this.s, now, dt); this.botsPlay(now); }
     else if (!this.endedAt) this.endedAt = now;
     if (this.endedAt && now - this.endedAt > 6000) { this.stop(); this.onState(null); return; }
-    if (this.s.v !== v || this.s.kind === 'hockey') this.onState(this.s);
+    if (this.s.v !== v || this.s.kind === 'hockey') this.emit();
   }
 
   // Each NPC acts after a human-ish pause.
@@ -119,6 +131,20 @@ export class LocalGame {
           const opts = WORDS.filter((w) => w.split(' ')[0] === start && !g.words.some((x) => x.w === w));
           if (opts.length) this.act(b, { word: opts[Math.floor(Math.random() * opts.length)] });
         }
+      } else if (s.kind === 'dovui') {
+        const g = s as DoVui;
+        if (g.phase !== 'ask' || g.picks[b] !== undefined) continue;
+        // NPCs know about 60% of the answers
+        if (this.ready(b, now, 3000, 11000)) this.act(b, { pick: Math.random() < 0.6 ? peekAnswer(g) : Math.floor(Math.random() * 4) });
+      } else if (s.kind === 'oanquan') {
+        const g = s as OAnQuan;
+        if (g.players[g.turn] === b && this.ready(b, now, 2200 + g.trace.length * 180, 3500 + g.trace.length * 180)) this.act(b, oaqBot(g));
+      } else if (s.kind === 'cotuong') {
+        const g = s as CoTuong;
+        if (g.players[g.turn] === b && this.ready(b, now, 900, 2200)) { const m = xqBot(g); if (m) this.act(b, m); }
+      } else if (s.kind === 'tienlen') {
+        const g = s as TienLen, i = g.players.indexOf(b);
+        if (g.turn === i && this.ready(b, now, 900, 2200)) this.act(b, tlBot(g, i));
       } else if (s.kind === 'hockey') {
         const g = s as Hockey, i = g.players.indexOf(b);
         if (i < 0) continue;

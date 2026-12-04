@@ -71,3 +71,36 @@ export function renderQueCard(q: Que, name: string): HTMLCanvasElement {
   x.fillText(`${name} · chỉ để giải trí`, 300, 772);
   return c;
 }
+
+// ---------- Tarot: 22 lá Ẩn chính (Major Arcana). Meanings are short, original and light-hearted.
+export interface Tarot { n: number; name: string; vi: string; sym: string; up: string; rev: string }
+export const TAROT: Tarot[] = [
+  { n: 0, name: 'The Fool', vi: 'Kẻ Khờ', sym: '🎒', up: 'Dám bắt đầu một chuyến đi mới, cứ nhẹ nhàng mà bước.', rev: 'Nhìn đường kỹ một chút trước khi nhảy.' },
+  { n: 1, name: 'The Magician', vi: 'Nhà Ảo Thuật', sym: '✨', up: 'Bạn có đủ đồ nghề rồi, giờ là lúc ra tay.', rev: 'Có tài nhưng đang để phí, tập trung lại nha.' },
+  { n: 2, name: 'The High Priestess', vi: 'Nữ Tư Tế', sym: '🌙', up: 'Nghe trực giác, câu trả lời nằm sẵn trong lòng.', rev: 'Bớt nghe lời ngoài, tự hỏi mình xem sao.' },
+  { n: 3, name: 'The Empress', vi: 'Hoàng Hậu', sym: '🌸', up: 'Mùa của chăm sóc và sung túc, cây nhà lá vườn đơm hoa.', rev: 'Nhớ chăm cho bản thân trước đã.' },
+  { n: 4, name: 'The Emperor', vi: 'Hoàng Đế', sym: '👑', up: 'Có kế hoạch rõ ràng thì việc chạy đều.', rev: 'Cứng quá dễ gãy, mềm một chút.' },
+  { n: 5, name: 'The Hierophant', vi: 'Giáo Hoàng', sym: '🔑', up: 'Học từ người đi trước, có thầy chỉ đường.', rev: 'Thử cách làm của riêng mình.' },
+  { n: 6, name: 'The Lovers', vi: 'Tình Nhân', sym: '💞', up: 'Một lựa chọn từ trái tim, hợp ý hợp lòng.', rev: 'Cân nhắc kỹ, đừng chọn vì ngại.' },
+  { n: 7, name: 'The Chariot', vi: 'Cỗ Xe', sym: '🛵', up: 'Giữ tay lái vững, đích đến không xa.', rev: 'Đang chạy hơi lạc hướng, dừng lại xem bản đồ.' },
+  { n: 8, name: 'Strength', vi: 'Sức Mạnh', sym: '🦁', up: 'Mạnh mà dịu dàng, nhẫn nại thắng nóng nảy.', rev: 'Tin vào mình thêm chút nữa.' },
+  { n: 9, name: 'The Hermit', vi: 'Ẩn Sĩ', sym: '🏮', up: 'Một mình ngồi cà phê suy nghĩ cũng tốt.', rev: 'Đừng thu mình lâu quá, ra gặp bạn bè đi.' },
+  { n: 10, name: 'Wheel of Fortune', vi: 'Bánh Xe Số Phận', sym: '🎡', up: 'Vận đang xoay chiều tốt, nắm lấy cơ hội.', rev: 'Chuyện chưa như ý chỉ là tạm thời.' },
+  { n: 11, name: 'Justice', vi: 'Công Lý', sym: '⚖️', up: 'Sòng phẳng, rõ ràng thì mọi chuyện êm.', rev: 'Xem lại một quyết định còn lấn cấn.' },
+  { n: 12, name: 'The Hanged Man', vi: 'Người Treo Ngược', sym: '🙃', up: 'Đổi góc nhìn, thấy lối ra.', rev: 'Chờ đủ rồi, giờ là lúc làm.' },
+  { n: 13, name: 'Death', vi: 'Sự Kết Thúc', sym: '🍂', up: 'Khép một chương để mở chương mới, không có gì đáng sợ.', rev: 'Buông chuyện cũ ra thì nhẹ người.' },
+  { n: 14, name: 'Temperance', vi: 'Tiết Độ', sym: '🍵', up: 'Pha vừa đủ, như ly bạc xỉu ngon: cân bằng là đẹp.', rev: 'Đang hơi quá đà một chuyện gì đó.' },
+  { n: 15, name: 'The Devil', vi: 'Ác Quỷ', sym: '⛓️', up: 'Để ý thói quen đang giữ chân bạn.', rev: 'Bạn đang dần tháo được nút thắt.' },
+  { n: 16, name: 'The Tower', vi: 'Tòa Tháp', sym: '⚡', up: 'Thay đổi bất ngờ, nhưng dọn đường cho cái chắc hơn.', rev: 'Sửa sớm thì đỡ sập.' },
+  { n: 17, name: 'The Star', vi: 'Ngôi Sao', sym: '⭐', up: 'Hy vọng sáng lên, cứ ước đi.', rev: 'Đừng vội nản, sao vẫn ở đó.' },
+  { n: 18, name: 'The Moon', vi: 'Mặt Trăng', sym: '🌕', up: 'Chưa rõ hết, đi chậm và tin trực giác.', rev: 'Sương tan dần, mọi chuyện sáng tỏ.' },
+  { n: 19, name: 'The Sun', vi: 'Mặt Trời', sym: '☀️', up: 'Vui vẻ, thành công, nắng đẹp cả tuần.', rev: 'Niềm vui đến chậm chút thôi.' },
+  { n: 20, name: 'Judgement', vi: 'Phán Xét', sym: '📯', up: 'Một lời gọi mới, sẵn sàng nâng cấp bản thân.', rev: 'Tha thứ cho mình chuyện cũ.' },
+  { n: 21, name: 'The World', vi: 'Thế Giới', sym: '🌏', up: 'Hoàn thành một hành trình, đáng ăn mừng!', rev: 'Còn chút nữa thôi là xong.' },
+];
+export const TAROT_POS = ['Quá khứ', 'Hiện tại', 'Tương lai'];
+export function drawTarot(n = 3) {
+  const d = [...TAROT];
+  for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; }
+  return d.slice(0, n).map((t) => ({ t, rev: Math.random() < 0.3 }));
+}

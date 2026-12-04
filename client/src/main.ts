@@ -5,11 +5,12 @@ import { rand, pick } from './draw/util';
 import { drawPerson, drawCup, drawNameTag, drawBubble } from './draw/people';
 import { paintStreet, drawSky, drawStreet, drawTree, drawNightLights } from './draw/street';
 import { drawTable, drawStool, drawCat, drawBike, type Bike } from './draw/props';
+import { loadArt } from './draw/art';
 import { drawVendor, VENDORS, type VendorDef } from './draw/vendors';
 import { Net } from './net';
 import { fetchWeather, locate, simulated, darkness, type Place } from './weather';
 import { isTet, countdownText, drawTetBack, drawTetFront, newLion, updateLion, drawLion, lionDancing, LION_Y, type DecorMode, type Lion } from './tet';
-import { QUE, drawQue, renderQueCard, drawCards, meaning, SUITS, RANKS, POSITIONS } from './games/fortune';
+import { QUE, drawQue, renderQueCard, drawCards, meaning, SUITS, RANKS, POSITIONS, drawTarot, TAROT_POS } from './games/fortune';
 import { RpsPanel, resolveLocal, randomPick, PICK_MS } from './games/rps';
 import { drawHandBadge } from './draw/hands';
 import { ALTAR, TELLER, drawAltar, drawTeller, drawShake, burst, drawBits } from './draw/spots';
@@ -679,6 +680,10 @@ function radialItems(sub = false): RItem[] {
     { k: 'g:caro', label: 'Cờ caro', off: mates < 2 && net.online },
     { k: 'g:noitu', label: 'Nối từ', off: mates < 2 && net.online },
     { k: 'g:hockey', label: 'Air hockey', off: mates < 2 && net.online },
+    { k: 'g:dovui', label: 'Đố vui Việt Nam' },
+    { k: 'g:oanquan', label: 'Ô ăn quan', off: mates < 2 && net.online },
+    { k: 'g:cotuong', label: 'Cờ tướng', off: mates < 2 && net.online },
+    { k: 'g:tienlen', label: 'Tiến lên (chỉ tính hạng)', off: mates < 2 && net.online },
     { k: 'back', label: '‹ Quay lại' },
   ];
   const it: RItem[] = [{ k: 'wave', label: 'Vẫy tay' }, { k: 'cheers', label: 'Cụng ly' }, { k: 'laugh', label: 'Cười' }];
@@ -752,13 +757,13 @@ const overlay = new GameOverlay(gctx, (s: BaseState) => {
   // Closing a 2-player game you're in counts as giving up; offline games just stop.
   if (!s || s.over) return;
   const mine = s.players.includes(gctx.me);
-  if (mine && (s.kind === 'caro' || s.kind === 'hockey')) gctx.act({ quit: true });
+  if (mine && (s.kind === 'caro' || s.kind === 'hockey' || s.kind === 'oanquan' || s.kind === 'cotuong')) gctx.act({ quit: true });
   else if (local) { local.stop(); local = null; overlay.close(); }
 });
 function startGame(kind: GameKind) {
   if (me.seat === null) { sayOn(staff, 'Ngồi vào bàn rồi mới chơi được nha!'); return; }
   if (net.online) { net.gameStart(kind); return; }
-  if (local) return;
+  if (local) { if (!local.s.over) { overlay.reopen(); return; } local.stop(); local = null; overlay.close(); }
   const eng = ENGINES[kind];
   let players = tablemates();
   if (players.length < eng.minPlayers) players.push('staff'); // offline: the staff joins so you can try it
@@ -787,8 +792,8 @@ function arrived(kind: 'xam' | 'bai') {
       showQue(q2);
     }, 2100);
   } else {
-    sayOn(teller, 'Ngồi xuống cô bói cho nè!');
-    setTimeout(dealCards, 700);
+    sayOn(teller, 'Bài Tây hay Tarot nè con?');
+    setTimeout(pickDeck, 500);
   }
 }
 
@@ -806,9 +811,46 @@ function showQue(q: (typeof QUE)[number]) {
   replay('xamov');
 }
 
-// ---------- bói bài: the teller deals three cards and turns them one by one
+// ---------- bói bài: pick a deck (two fanned decks on the table), the teller deals three and turns them one by one
+function pickDeck() {
+  const box = $('cards'); box.textContent = '';
+  $('baititle').textContent = 'Chọn bộ bài';
+  for (const [k, label] of [['tay', 'Bài Tây'], ['tarot', 'Tarot']] as const) {
+    const d = document.createElement('button'); d.type = 'button'; d.className = 'deck ' + k;
+    for (let i = 0; i < 5; i++) d.appendChild(document.createElement('i'));
+    const b = document.createElement('b'); b.textContent = label; d.appendChild(b);
+    d.onclick = () => { d.classList.add('chosen'); setTimeout(() => (k === 'tay' ? dealCards() : dealTarot()), 450); };
+    box.appendChild(d);
+  }
+  replay('baiov');
+}
+function dealTarot() {
+  const box = $('cards'); box.textContent = '';
+  $('baititle').textContent = 'Tarot 3 lá';
+  const cards = drawTarot(3);
+  cards.forEach(({ t, rev }, i) => {
+    const el = document.createElement('div'); el.className = 'card tarot' + (rev ? ' rev' : '');
+    const inner = document.createElement('div'); inner.className = 'in';
+    const back = document.createElement('div'); back.className = 'b';
+    const face = document.createElement('div'); face.className = 'f';
+    const sym = document.createElement('span'); sym.className = 'sym'; sym.textContent = t.sym;
+    const nm = document.createElement('em'); nm.textContent = `${t.n}. ${t.vi}`;
+    face.append(sym, nm);
+    inner.append(back, face);
+    const pos = document.createElement('small'); pos.textContent = `${TAROT_POS[i]}${rev ? ' · ngược' : ''}`;
+    const txt = document.createElement('p'); txt.textContent = rev ? t.rev : t.up;
+    el.append(inner, pos, txt);
+    box.appendChild(el);
+    setTimeout(() => el.classList.add('up'), 1100 + i * 1100);
+  });
+  setTimeout(() => {
+    const line = `Rút Tarot: ${cards.map((c) => c.t.vi).join(', ')}`;
+    sayOn(me, line); net.say(line); sayOn(teller, 'Lá bài chỉ để tham khảo thôi nghen!');
+  }, 4400);
+}
 function dealCards() {
   const box = $('cards'); box.textContent = '';
+  $('baititle').textContent = 'Bài Tây 3 lá';
   const cards = drawCards(3);
   cards.forEach((c, i) => {
     const el = document.createElement('div'); el.className = 'card';
@@ -823,7 +865,6 @@ function dealCards() {
     box.appendChild(el);
     setTimeout(() => el.classList.add('up'), 1300 + i * 1100);
   });
-  replay('baiov');
   setTimeout(() => {
     const line = `Bói được ${cards.map((c) => `${RANKS[c.rank]}${SUITS[c.suit].s}`).join(' ')}`;
     sayOn(me, line); net.say(line); sayOn(teller, 'Năm nay hên lắm đó con!');
@@ -948,3 +989,15 @@ $('roomc').textContent = `Mã phòng: ${roomCode}`;
 refreshWeather();
 chips();
 requestAnimationFrame(loop);
+
+void loadArt();
+
+// test hook: #dev in the URL lets automated checks start a table game without clicking the canvas menu
+if (location.hash.includes('dev')) (window as unknown as { vh: unknown }).vh = {
+  startGame, pickDeck,
+  sit(id?: number) { // a given seat, or the first seat at a table with an NPC that nobody else is using
+    const used = new Set(bots.flatMap((b) => [b.seat, b.goSeat]));
+    const s = id !== undefined ? SEATS[id] : SEATS.find((x) => !used.has(x.id) && bots.some((b) => b.seat !== null && SEATS[b.seat].t === x.t)) ?? SEATS.find((x) => !used.has(x.id))!;
+    me.seat = null; me.goSeat = s.id; me.tx = s.x; me.ty = s.y;
+  },
+};

@@ -1,5 +1,6 @@
 // Interactive spots on the sidewalk: the xin xăm altar and the fortune teller, plus confetti and the shaking ống xăm.
 import { type Ctx, rr, circle, shadow, rand } from './util';
+import { art } from './art';
 import { drawPerson } from './people';
 
 export const ALTAR = { x: 282, y: 300 }; // xin xăm
@@ -7,6 +8,7 @@ export const TELLER = { x: 905, y: 302 }; // cô bói bài
 
 export function drawAltar(ctx: Ctx, t: number) {
   const { x, y } = ALTAR;
+  if (art(ctx, 'altar', x, y + 4)) return;
   shadow(ctx, x, y + 2, 26, 5);
   ctx.fillStyle = '#8C1F16'; rr(ctx, x - 24, y - 30, 48, 30, 3); ctx.fill();
   ctx.fillStyle = '#B8281D'; ctx.fillRect(x - 26, y - 34, 52, 6);
@@ -25,6 +27,7 @@ export function drawAltar(ctx: Ctx, t: number) {
 
 export function drawTeller(ctx: Ctx, t: number) {
   const { x, y } = TELLER;
+  if (art(ctx, 'teller', x - 20, y + 6)) return;
   // mat and the deck of cards
   ctx.fillStyle = '#6B3A8C'; ctx.beginPath(); ctx.ellipse(x - 30, y + 2, 26, 7, 0, 0, Math.PI * 2); ctx.fill();
   for (let i = 0; i < 3; i++) { ctx.fillStyle = '#FFFDF7'; rr(ctx, x - 44 + i * 10, y - 6 + Math.sin(t * 2 + i) * 0.5, 9, 12, 2); ctx.fill(); ctx.fillStyle = '#C46A2B'; ctx.fillRect(x - 42 + i * 10, y - 4, 5, 8); }

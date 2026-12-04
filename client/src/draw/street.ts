@@ -3,6 +3,7 @@
 // The static part is painted once into an offscreen canvas; night lights are drawn per frame.
 import { W, H, SHOP, COUNTER, BRAND } from '../config';
 import { type Ctx, rr, circle, shadow, FONT } from './util';
+import { art } from './art';
 
 interface House { x: number; w: number; top: number; wall: string; trim: string; sign?: { text: string; bg: string; fg: string }; ground: 'shutter' | 'open' | 'half'; flowers?: boolean; laundry?: boolean }
 
@@ -206,12 +207,14 @@ export function drawSky(ctx: Ctx, darkness: number, weather: string) {
 }
 
 export function drawStreet(ctx: Ctx) {
+  if (art(ctx, 'street')) return;
   if (cache) ctx.drawImage(cache, 0, 0, W, H);
 }
 
 // The big street tree with a whitewashed trunk; drawn as an entity so people pass behind/in front.
 export function drawTree(ctx: Ctx) {
   const x = 62;
+  if (art(ctx, 'tree', x, 352)) return;
   ctx.fillStyle = '#5A4634'; ctx.fillRect(x - 8, 150, 16, 200);
   ctx.fillStyle = '#F1EDE4'; ctx.fillRect(x - 8, 300, 16, 50); // vôi quét gốc cây
   ctx.fillStyle = '#7A6A58'; ctx.fillRect(x - 22, 346, 44, 8);

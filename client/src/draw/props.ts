@@ -1,8 +1,10 @@
 // Café furniture, the café cat, and traffic.
 import type { Table, Seat } from '../config';
 import { type Ctx, rr, circle, ellipse, shadow, FONT } from './util';
+import { art } from './art';
 
 export function drawTable(ctx: Ctx, tb: Table) {
+  if (art(ctx, 'table', tb.x, tb.y + 8)) return;
   shadow(ctx, tb.x, tb.y + 6, 34, 8);
   ctx.fillStyle = '#5A4634'; ctx.fillRect(tb.x - 24, tb.y - 14, 4, 20); ctx.fillRect(tb.x + 20, tb.y - 14, 4, 20);
   ctx.fillStyle = '#E8DCC4'; rr(ctx, tb.x - 30, tb.y - 22, 60, 10, 3); ctx.fill();
@@ -11,6 +13,7 @@ export function drawTable(ctx: Ctx, tb: Table) {
 
 // Low plastic stool (ghế nhựa).
 export function drawStool(ctx: Ctx, s: Seat) {
+  if (art(ctx, s.c === '#2F5DA8' ? 'stool-blue' : 'stool-red', s.x, s.y + 2)) return;
   shadow(ctx, s.x, s.y + 2, 12, 4);
   ctx.fillStyle = s.c;
   ctx.beginPath(); ctx.moveTo(s.x - 11, s.y - 12); ctx.lineTo(s.x + 11, s.y - 12); ctx.lineTo(s.x + 8, s.y + 1); ctx.lineTo(s.x - 8, s.y + 1); ctx.fill();
@@ -22,6 +25,7 @@ export interface Cat { x: number; y: number; heartAt: number; pose?: 'lie' | 'wa
 // The café cat: lying (tail swishing), walking (legs moving), or sitting upright on a stool.
 export function drawCat(ctx: Ctx, c: Cat, t: number, now: number) {
   const pose = c.pose ?? 'lie', d = c.dir ?? 1;
+  if (art(ctx, `cat-${pose}`, c.x, c.y + 2, d < 0)) { if (now - c.heartAt < 1500) { ctx.fillStyle = '#E2445C'; ctx.font = `16px ${FONT}`; ctx.textAlign = 'center'; ctx.fillText('♥', c.x, c.y - 34 - (now - c.heartAt) / 60); } return; }
   const fur = '#E39A4C', dark = '#C97A34';
   ctx.save(); ctx.translate(c.x, c.y); ctx.scale(d, 1);
   if (pose === 'sit') {
