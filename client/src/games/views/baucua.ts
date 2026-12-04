@@ -1,5 +1,5 @@
-// Bầu cua board: a ceramic bowl that shakes and lifts, six picture tiles, play-coin chips.
-import { FACES, CHIPS, BET_MS, type BauCua } from '../../../../shared/games/baucua.ts';
+// Bầu cua: the dealer's hands shake the plate and bowl, players bet on picture tiles, the dealer lifts the bowl.
+import { FACES, CHIPS, BET_MS, SHAKE_WAIT_MS, bettors, type BauCua } from '../../../../shared/games/baucua.ts';
 import { el, runBar, type View, type ViewCtx } from './view';
 
 export const FACE_ART = ['🦌', '', '🐓', '🐟', '🦀', '🦐'];
@@ -10,11 +10,15 @@ const faceNode = (f: number) => { const s = el('span', 'face'); if (f === 1) s.i
 export function baucuaView(root: HTMLElement, ctx: ViewCtx): View {
   let chip: number = CHIPS[0];
   let lastPhase = '', lastRound = 0;
-  const head = el('div', 'gbar-row'); const phase = el('p', 'gphase'); const barW = el('div', 'bar'); const bar = el('span'); barW.appendChild(bar);
-  head.append(phase);
+  const phase = el('p', 'gphase'); const barW = el('div', 'bar'); const bar = el('span'); barW.appendChild(bar);
+  const dealerTag = el('p', 'dealer-tag');
   const bowlArea = el('div', 'bowl-area');
+  const rig = el('div', 'rig'); // plate + bowl + the dealer's hands move together
   const plate = el('div', 'plate'); const dice = el('div', 'dice'); const bowl = el('div', 'bowl');
-  plate.append(dice, bowl); bowlArea.appendChild(plate);
+  const handL = el('div', 'dhand l'); const handR = el('div', 'dhand r');
+  plate.append(dice, bowl); rig.append(handL, plate, handR); bowlArea.appendChild(rig);
+  const dealerBtn = el('button', 'btn pri big'); dealerBtn.type = 'button';
+  dealerBtn.addEventListener('click', () => { if (lastPhase === 'shake') ctx.act({ shake: true }); else if (lastPhase === 'bet') ctx.act({ open: true }); });
   const board = el('div', 'bc-board');
   const tiles = FACES.map((name, f) => {
     const b = el('button', 'tile'); b.type = 'button';
@@ -32,39 +36,54 @@ export function baucuaView(root: HTMLElement, ctx: ViewCtx): View {
   });
   chipBtns[0].classList.add('sel');
   const clear = el('button', 'btn', 'Hủy cược'); clear.type = 'button'; clear.onclick = () => ctx.act({ clear: true });
-  const ready = el('button', 'btn pri', 'Xong, lắc đi!'); ready.type = 'button'; ready.onclick = () => ctx.act({ ready: true });
+  const ready = el('button', 'btn', 'Đặt xong'); ready.type = 'button'; ready.onclick = () => ctx.act({ ready: true });
   chips.append(clear, ready);
   const people = el('div', 'gpeople');
-  root.append(head, barW, bowlArea, board, chips, people);
+  root.append(phase, barW, dealerTag, bowlArea, dealerBtn, board, chips, people);
 
   return {
     update(raw) {
       const s = raw as BauCua;
-      const meIn = s.players.includes(ctx.me);
+      const amDealer = s.dealer === ctx.me;
+      const amBettor = s.players.includes(ctx.me) && !amDealer;
       if (s.phase !== lastPhase || s.round !== lastRound) {
-        if (s.phase === 'bet') { runBar(bar, s.until, BET_MS, ctx); bowl.className = 'bowl'; dice.textContent = ''; }
-        if (s.phase === 'roll') { bar.style.width = '0%'; bowl.className = 'bowl shake'; dice.textContent = ''; s.dice?.forEach((f) => { const d = el('span', 'die'); d.appendChild(faceNode(f)); dice.appendChild(d); }); }
-        if (s.phase === 'show') bowl.className = 'bowl lift';
+        rig.className = 'rig';
+        if (s.phase === 'shake') { runBar(bar, s.until, SHAKE_WAIT_MS, ctx); bowl.className = 'bowl'; dice.textContent = ''; }
+        if (s.phase === 'shaking') { bar.style.width = '0%'; rig.className = 'rig shake'; bowl.className = 'bowl'; }
+        if (s.phase === 'bet') { runBar(bar, s.until, BET_MS, ctx); bowl.className = 'bowl'; }
+        if (s.phase === 'show') {
+          bar.style.width = '0%'; rig.className = 'rig lift'; bowl.className = 'bowl lift';
+          dice.textContent = '';
+          s.dice?.forEach((f) => { const d = el('span', 'die'); d.appendChild(faceNode(f)); dice.appendChild(d); });
+        }
         lastPhase = s.phase; lastRound = s.round;
       }
-      phase.textContent = s.over ? 'Hết ván!' : s.phase === 'bet' ? `Ván ${s.round} · đặt cược đi nào!` : s.phase === 'roll' ? 'Lắc lắc lắc…' : 'Mở bát!';
+      const dn = ctx.nameOf(s.dealer);
+      dealerTag.textContent = `Nhà cái: ${dn}`;
+      phase.textContent = s.over ? 'Hết ván!'
+        : s.phase === 'shake' ? (amDealer ? `Ván ${s.round} · bấm Lắc để xóc bát!` : `Ván ${s.round} · chờ ${dn} lắc bát…`)
+        : s.phase === 'shaking' ? `${dn} đang lắc… lắc… lắc…`
+        : s.phase === 'bet' ? (amDealer ? 'Mọi người đang đặt cược. Mở bát khi bạn muốn!' : 'Đặt cược đi nào!')
+        : 'Mở bát!';
+      dealerBtn.hidden = !amDealer || s.over || (s.phase !== 'shake' && s.phase !== 'bet');
+      dealerBtn.textContent = s.phase === 'shake' ? 'Lắc!' : 'Mở bát!';
       const hits = s.phase === 'show' && s.dice ? s.dice : [];
       tiles.forEach((t, f) => {
         const my = s.bets[ctx.me]?.[f] ?? 0;
-        const all = s.players.reduce((n, p) => n + (s.bets[p]?.[f] ?? 0), 0);
+        const all = bettors(s).reduce((n, p) => n + (s.bets[p]?.[f] ?? 0), 0);
         t.mine.textContent = my ? `${my}` : '';
         t.all.textContent = all && all !== my ? `cả bàn ${all}` : '';
         const h = hits.filter((x) => x === f).length;
         t.hit.textContent = h ? `×${h}` : '';
         t.b.classList.toggle('win', h > 0);
-        t.b.disabled = !meIn || s.phase !== 'bet' || s.over;
+        t.b.disabled = !amBettor || s.phase !== 'bet' || s.over;
       });
-      chips.hidden = !meIn || s.phase !== 'bet' || s.over;
+      chips.hidden = !amBettor || s.phase !== 'bet' || s.over;
       ready.disabled = s.ready.includes(ctx.me);
       people.textContent = '';
       for (const p of s.players) {
-        const row = el('span', 'gp'); row.style.borderColor = ctx.colorOf(p);
-        row.append(el('b', '', ctx.nameOf(p)), el('span', '', ` ${s.coins[p]} xu`));
+        const row = el('span', 'gp' + (p === s.dealer ? ' dealer' : '')); row.style.borderColor = ctx.colorOf(p);
+        row.append(el('b', '', (p === s.dealer ? '🎲 ' : '') + ctx.nameOf(p)), el('span', '', ` ${s.coins[p]} xu`));
         const d = s.phase === 'show' ? s.delta[p] : 0;
         if (d) row.appendChild(el('em', d > 0 ? 'up' : 'down', d > 0 ? `+${d}` : `${d}`));
         if (s.ready.includes(p) && s.phase === 'bet') row.appendChild(el('i', '', ' ✓'));

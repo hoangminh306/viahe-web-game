@@ -2,7 +2,7 @@
 // ("cà phê" → "phê bình"). Others at the table can call "Sai!" within a few seconds to reject a made-up word.
 import { obj, type BaseState, type Engine } from './types.ts';
 
-export const TURN_MS = 15000, VETO_MS = 4000;
+export const TURN_MS = 25000, VETO_MS = 4000;
 export const SEEDS = ['cà phê', 'vỉa hè', 'trà sữa', 'bánh mì', 'ghế nhựa', 'mưa rào', 'bạn bè', 'năm mới', 'hoa mai', 'phố cổ'];
 
 export interface NoiTu extends BaseState {

@@ -51,7 +51,11 @@ export class GameOverlay {
     }
     this.view.update(s);
     if (!this.hidden) this.ov.classList.add('on');
-    if (s.over && this.endedV < 0) { this.endedV = s.v; this.onOver(s); }
+    // Show the result for a moment, then step aside so the win can be celebrated in the café.
+    if (s.over && this.endedV < 0) {
+      this.endedV = s.v;
+      setTimeout(() => { this.hidden = true; this.ov.classList.remove('on'); this.onOver(s); }, 1800);
+    }
   }
 
   close() {
@@ -98,6 +102,7 @@ export class LocalGame {
     for (const b of this.bots) {
       if (s.kind === 'baucua') {
         const g = s as BauCua;
+        if (b === g.dealer) { if ((g.phase === 'shake' && this.ready(b, now, 1200, 2500)) || (g.phase === 'bet' && this.ready(b, now, 9000, 12000))) this.act(b, g.phase === 'shake' ? { shake: true } : { open: true }); continue; }
         if (g.phase !== 'bet' || g.ready.includes(b)) continue;
         if (this.ready(b, now, 1500, 5000)) {
           for (let k = 0; k < 1 + Math.floor(Math.random() * 3); k++) this.act(b, { face: Math.floor(Math.random() * 6), amt: [5, 10][Math.floor(Math.random() * 2)] });
@@ -117,15 +122,34 @@ export class LocalGame {
       } else if (s.kind === 'hockey') {
         const g = s as Hockey, i = g.players.indexOf(b);
         if (i < 0) continue;
-        const p = g.puck, m = g.mal[i];
-        const home = i === 0 ? TH - 50 : 50;
-        const inMyHalf = i === 0 ? p.y > TH / 2 : p.y < TH / 2;
-        const ty = inMyHalf ? p.y + (i === 0 ? 18 : -18) : home;
-        const tx = p.x;
-        const k = 0.09;
-        this.act(b, { x: m.x + (tx - m.x) * k, y: m.y + (ty - m.y) * k });
+        this.act(b, hockeyBot(g, i, now));
       }
     }
     void TW;
   }
+}
+
+// NPC air hockey: guard the goal, and when the puck is on our side get behind it and hit toward the other goal.
+const hb = new WeakMap<Hockey, { back: number }>();
+function hockeyBot(g: Hockey, i: number, now: number) {
+  const p = g.puck, m = g.mal[i];
+  const st = hb.get(g) ?? { back: 0 }; hb.set(g, st);
+  const dir = i === 0 ? -1 : 1; // the way we shoot (toward the opponent goal)
+  const goalY = i === 0 ? TH - 30 : 30;
+  const mine = i === 0 ? p.y > TH / 2 : p.y < TH / 2;
+  let tx: number, ty: number, k = 0.12;
+  if (now < st.back) { tx = m.x + (TW / 2 - m.x) * 0.5; ty = goalY; k = 0.2; } // backing off after a stall
+  else if (!mine) { tx = TW / 2 + (p.x - TW / 2) * 0.5; ty = goalY - dir * 40; }
+  else {
+    // aim point: behind the puck on the line from the opponent goal through the puck
+    const gx = TW / 2, gy = i === 0 ? 0 : TH;
+    const ax = p.x - gx, ay = p.y - gy, ad = Math.hypot(ax, ay) || 1;
+    const behind = { x: p.x + (ax / ad) * 30, y: p.y + (ay / ad) * 30 };
+    const close = Math.hypot(m.x - behind.x, m.y - behind.y) < 14;
+    if (close) { tx = p.x - (ax / ad) * 40; ty = p.y - (ay / ad) * 40; k = 0.45; } // strike through the puck
+    else { tx = behind.x; ty = behind.y; k = 0.16; }
+    // pinned against our own wall/corner: back away, the puck gets nudged free
+    if (Math.hypot(p.vx, p.vy) < 20 && Math.hypot(m.x - p.x, m.y - p.y) < 40 && (p.x < 40 || p.x > TW - 40)) st.back = now + 700;
+  }
+  return { x: m.x + (tx - m.x) * k, y: m.y + (ty - m.y) * k };
 }

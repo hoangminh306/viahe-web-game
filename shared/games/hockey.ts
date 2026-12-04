@@ -13,6 +13,7 @@ export interface Hockey extends BaseState {
   pauseUntil: number;
   endAt: number;
   scoredBy: number; // -1 none
+  stillFor: number; // seconds the puck has barely moved
 }
 
 const reset = (s: Hockey, toward: 0 | 1, now: number) => {
@@ -26,7 +27,7 @@ export const hockey: Engine<Hockey> = {
     const s: Hockey = { kind: 'hockey', players: players.slice(0, 2), over: false, winner: null, v: 0,
       puck: { x: TW / 2, y: TH / 2 + 40, vx: 0, vy: 0 },
       mal: [{ x: TW / 2, y: TH - 60, px: TW / 2, py: TH - 60, vx: 0, vy: 0 }, { x: TW / 2, y: 60, px: TW / 2, py: 60, vx: 0, vy: 0 }],
-      score: [0, 0], pauseUntil: now + 2500, endAt: now + GAME_MS, scoredBy: -1 };
+      score: [0, 0], pauseUntil: now + 2500, endAt: now + GAME_MS, scoredBy: -1, stillFor: 0 };
     return s;
   },
   act(s, id, a) {
@@ -73,6 +74,14 @@ export const hockey: Engine<Hockey> = {
       }
     }
     p.vx *= Math.pow(0.6, dt); p.vy *= Math.pow(0.6, dt);
+    // A puck stuck in a corner (or pinned under a mallet) gets a nudge back toward the middle.
+    s.stillFor = Math.hypot(p.vx, p.vy) < 25 ? s.stillFor + dt : 0;
+    if (s.stillFor > 2.5) {
+      s.stillFor = 0;
+      const dx = TW / 2 - p.x, dy = TH / 2 - p.y, d = Math.hypot(dx, dy) || 1;
+      p.vx = (dx / d) * 260 + (Math.random() - 0.5) * 80; p.vy = (dy / d) * 260;
+      for (const k of s.mal) { const kd = Math.hypot(p.x - k.x, p.y - k.y); if (kd < MR + PR + 6) { p.x += (dx / d) * 8; p.y += (dy / d) * 8; } }
+    }
     const sp = Math.hypot(p.vx, p.vy);
     if (sp > MAXV) { p.vx *= MAXV / sp; p.vy *= MAXV / sp; }
   },

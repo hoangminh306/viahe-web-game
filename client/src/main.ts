@@ -60,7 +60,28 @@ const bots: Actor[] = [
 ];
 bots.forEach((b, i) => (b.next = 2 + i * 3));
 const peers = new Map<string, Actor>();
-const staff = { x: COUNTER.x + COUNTER.w / 2, y: COUNTER.y + 10, say: '', sayAt: -1e9, n: 'Chị nhân viên', c: '#2E5E3E' };
+const STAFF_HOME = { x: COUNTER.x + COUNTER.w / 2, y: COUNTER.y + 10 };
+const STAFF_DOOR = { x: STAFF_HOME.x, y: 296 };
+interface StaffTask { kind: 'deliver' | 'bill' | 'home'; cup?: string; done?: () => void }
+const staff = { x: STAFF_HOME.x, y: STAFF_HOME.y, say: '', sayAt: -1e9, n: 'Chị nhân viên', c: '#2E5E3E', task: null as StaffTask | null, legs: 0 };
+// The staff walks out through the door to the customer, then back behind the counter.
+function staffGo(task: StaffTask) { staff.task = task; }
+function staffStep(dt: number) {
+  const t = staff.task;
+  if (!t) return;
+  const target = t.kind === 'home' ? STAFF_HOME : { x: me.x + (me.x > 880 ? -26 : 26), y: me.y + 4 };
+  const inside = staff.y < STAFF_DOOR.y - 2;
+  // leave or enter the shop through the door first
+  const wp = t.kind === 'home' ? (Math.abs(staff.x - STAFF_DOOR.x) > 3 && !inside ? STAFF_DOOR : target) : inside ? STAFF_DOOR : target;
+  const dx = wp.x - staff.x, dy = wp.y - staff.y, d = Math.hypot(dx, dy);
+  const sp = 125 * dt;
+  staff.legs += dt;
+  if (d > sp) { staff.x += (dx / d) * sp; staff.y += (dy / d) * sp; return; }
+  staff.x = wp.x; staff.y = wp.y;
+  if (wp !== target) return;
+  staff.task = null;
+  t.done?.();
+}
 const cat = { x: 470, y: 304, heartAt: -1e9, say: '', sayAt: -1e9 };
 const teller = { x: TELLER.x, y: TELLER.y, say: '', sayAt: -1e9, n: 'Cô Sáu' };
 let lion: Lion | null = null, nextLion = 8;
@@ -228,10 +249,15 @@ function update(dt: number) {
   } else rain.length = 0;
 
   if (order && now() > order.at) {
-    me.dr = order.i; net.drink(me.dr);
-    sayOn(staff, `Ly ${MENU[order.i].name.toLowerCase()} của ${me.n} nè!`);
-    order = null;
+    const i = order.i; order = null;
+    sayOn(staff, 'Có nước rồi, chị mang ra nè!');
+    staffGo({ kind: 'deliver', cup: MENU[i].color, done: () => {
+      me.dr = i; net.drink(i);
+      sayOn(staff, `Ly ${MENU[i].name.toLowerCase()} của ${me.n} nè!`);
+      setTimeout(() => staffGo({ kind: 'home' }), 900);
+    } });
   }
+  staffStep(dt);
 }
 
 // ---------- render
@@ -240,7 +266,13 @@ function render(t: number) {
   ctx.clearRect(0, 0, W, H);
   drawSky(ctx, dk, w.kind);
   drawStreet(ctx);
-  drawPerson(ctx, { x: staff.x, y: staff.y, shirt: '#2E5E3E', apron: true, hair: '#17140F' }, t);
+  const staffOut = staff.y > STAFF_DOOR.y - 30;
+  const drawStaff = () => {
+    drawPerson(ctx, { x: staff.x, y: staff.y, shirt: '#2E5E3E', apron: true, hair: '#17140F', walking: !!staff.task }, t);
+    if (staff.task?.cup) drawCup(ctx, staff.x + 14, staff.y - 26, staff.task.cup);
+    if (staff.task?.kind === 'bill') { ctx.fillStyle = '#FFFDF7'; ctx.fillRect(staff.x + 8, staff.y - 34, 12, 16); ctx.fillStyle = '#C46A2B'; ctx.fillRect(staff.x + 10, staff.y - 30, 8, 2); ctx.fillRect(staff.x + 10, staff.y - 26, 6, 2); }
+  };
+  if (!staffOut) drawStaff();
   const tet = isTet(decor);
   if (tet) drawTetBack(ctx, t);
 
@@ -262,6 +294,7 @@ function render(t: number) {
     }
   }
   ents.push({ y: cat.y, f: () => drawCat(ctx, cat, t, n) });
+  if (staffOut) ents.push({ y: staff.y, f: drawStaff });
   ents.push({ y: ALTAR.y, f: () => drawAltar(ctx, t) });
   ents.push({ y: TELLER.y, f: () => drawTeller(ctx, t) });
   ents.push({ y: 350, f: () => drawTree(ctx) });
@@ -404,6 +437,11 @@ function openMenu() {
   show('menuov', true);
 }
 function openBill() {
+  if (me.dr === null || staff.task) return;
+  sayOn(staff, 'Dạ, chị ra tính tiền liền!');
+  staffGo({ kind: 'bill', done: () => { sayOn(staff, 'Dạ tính tiền nha!'); showBill(); } });
+}
+function showBill() {
   if (me.dr === null) return;
   const m = MENU[me.dr];
   $('billt').textContent = `${m.name} · ${m.price}.000đ. Bạn ủng hộ quán hay để quán mời?`;
@@ -412,9 +450,11 @@ function openBill() {
 }
 $('donb').addEventListener('click', () => { $('billn').textContent = 'Cảm ơn bạn! Mã QR ủng hộ (VietQR/Momo) sẽ được gắn ở bước tiếp theo.'; });
 $('freeb').addEventListener('click', () => {
-  show('billov', false); sayOn(staff, 'Bill này quán mời nha!');
+  show('billov', false); sayOn(staff, 'Bill này quán mời nha! Lần sau ghé tiếp nha!');
   me.dr = null; net.drink(null);
+  setTimeout(() => staffGo({ kind: 'home' }), 1200);
 });
+document.querySelector('#billov')!.addEventListener('click', (e) => { if (e.target === e.currentTarget && !staff.task && staff.y > STAFF_DOOR.y - 30) staffGo({ kind: 'home' }); });
 
 // ---------- chat and emotes
 $('chatf').addEventListener('submit', (e) => {
@@ -553,7 +593,7 @@ function radialItems(sub = false): RItem[] {
   const mates = tablemates().length;
   if (sub) return [
     { k: 'rps', label: 'Oẳn tù tì', off: mates < 2 },
-    { k: 'g:baucua', label: 'Bầu cua' },
+    { k: 'g:baucua', label: 'Bầu cua (bạn làm cái)', off: mates < 2 && net.online },
     { k: 'g:caro', label: 'Cờ caro', off: mates < 2 && net.online },
     { k: 'g:noitu', label: 'Nối từ', off: mates < 2 && net.online },
     { k: 'g:hockey', label: 'Air hockey', off: mates < 2 && net.online },
@@ -566,16 +606,17 @@ function radialItems(sub = false): RItem[] {
   if (me.dr !== null) it.push({ k: 'bill', label: 'Tính tiền' });
   return it;
 }
+// The menu is a column of pills next to my character (left side when near the right edge).
 function radialRects() {
   if (!radial) return [];
-  const n = radial.items.length, cx = me.x, cy = (isSitting(me) ? me.y - 10 : me.y) - 50;
-  return radial.items.map((item, i) => {
-    const a = Math.PI + (Math.PI * (i + 0.5)) / n;
-    const w = 86, h = 30;
-    const x = Math.max(4, Math.min(W - w - 4, cx + Math.cos(a) * (n > 4 ? 118 : 100) - w / 2));
-    const y = Math.max(4, cy + Math.sin(a) * 82 - h / 2);
-    return { item, x, y, w, h, i };
-  });
+  ctx.font = '700 14px Quicksand, sans-serif';
+  const h = 32, gap = 6, n = radial.items.length;
+  const w = Math.max(...radial.items.map((it) => ctx.measureText(it.label).width)) + 32;
+  const right = me.x < W - w - 60;
+  const x = right ? me.x + 28 : me.x - 28 - w;
+  const head = (isSitting(me) ? me.y - 10 : me.y) - 50;
+  const y0 = Math.max(8, Math.min(H - 8 - n * (h + gap), head - (n * (h + gap)) / 2));
+  return radial.items.map((item, i) => ({ item, x, y: y0 + i * (h + gap), w, h, i, right }));
 }
 function drawRadial() {
   if (!radial) return;
@@ -583,14 +624,14 @@ function drawRadial() {
   for (const r of radialRects()) {
     const k = Math.min(1, Math.max(0, (age - r.i * 40) / 180));
     if (k <= 0) continue;
-    const s = k < 1 ? 0.5 + 0.6 * k - 0.1 * k * k : 1;
-    ctx.save(); ctx.translate(r.x + r.w / 2, r.y + r.h / 2); ctx.scale(s, s); ctx.globalAlpha = k;
+    const s = k < 1 ? 0.6 + 0.5 * k - 0.1 * k * k : 1;
+    ctx.save(); ctx.translate(r.x + r.w / 2 + (1 - k) * (r.right ? -24 : 24), r.y + r.h / 2); ctx.scale(s, s); ctx.globalAlpha = k;
     const hot = r.item.k === 'photo' || r.item.k === 'games' || r.item.k === 'rps' || r.item.k.startsWith('g:');
     ctx.fillStyle = r.item.off ? '#D9D2C4' : hot ? '#C46A2B' : '#FFFDF7';
     ctx.beginPath(); ctx.roundRect(-r.w / 2, -r.h / 2, r.w, r.h, 15); ctx.fill();
     ctx.strokeStyle = '#17140F33'; ctx.lineWidth = 1; ctx.stroke();
     ctx.fillStyle = r.item.off ? '#8A8276' : hot ? '#FFFFFF' : '#17140F';
-    ctx.font = '700 13px Quicksand, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(r.item.label, 0, 5);
+    ctx.font = '700 14px Quicksand, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(r.item.label, 0, 5);
     ctx.restore();
   }
 }
