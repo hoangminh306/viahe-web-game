@@ -4,10 +4,11 @@ import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
 import {
-  MAX_PLAYERS_PER_ROOM, SEAT_COUNT, MENU_COUNT, ROOM_RE, COLOR_RE,
+  MAX_PLAYERS_PER_ROOM, SEAT_COUNT, MENU_COUNT, ROOM_RE, COLOR_RE, SEATS_PER_TABLE,
   type ClientMsg, type ServerMsg, type PlayerState, type RoomWeather, type EmoteKind,
 } from '../../shared/protocol.ts';
 import { cleanText } from './filter.ts';
+import { resolve, isPick, PICK_MS, type RpsGame } from './rps.ts';
 
 const PORT = Number(process.env.PORT ?? 2567);
 const TICK_MS = 100;
@@ -27,6 +28,7 @@ interface Room {
   host: Client | null;
   weather: RoomWeather | null;
   dirty: boolean;
+  rps: Map<number, RpsGame>; // one game per table
 }
 
 const rooms = new Map<string, Room>();
@@ -56,8 +58,35 @@ function leave(c: Client) {
     room.host = room.clients.values().next().value ?? null;
     if (room.host) send(room.host.ws, { t: 'welcome', id: room.host.state.id, room: room.code, host: true });
   }
-  if (room.clients.size === 0) rooms.delete(room.code);
+  if (room.clients.size === 0) { for (const g of room.rps.values()) if (g.timer) clearTimeout(g.timer); rooms.delete(room.code); }
   else room.dirty = true;
+}
+
+const tableOf = (seat: number | null) => (seat === null ? -1 : Math.floor(seat / SEATS_PER_TABLE));
+
+function startRpsRound(room: Room, game: RpsGame) {
+  game.round += 1;
+  game.picks.clear();
+  game.open = true;
+  broadcast(room, { t: 'rps_round', table: game.table, ids: game.ids, ms: PICK_MS, round: game.round });
+  game.timer = setTimeout(() => finishRps(room, game), PICK_MS + 300);
+}
+
+function finishRps(room: Room, game: RpsGame) {
+  if (!game.open) return;
+  game.open = false;
+  if (game.timer) clearTimeout(game.timer);
+  game.timer = null;
+  if (rooms.get(room.code) !== room) return;
+  // Players who left the room drop out of the game.
+  const present = new Set([...room.clients].map((c) => c.state.id));
+  game.ids = game.ids.filter((id) => present.has(id));
+  if (game.ids.length < 2) { room.rps.delete(game.table); return; }
+  const out = resolve(game);
+  broadcast(room, { t: 'rps_result', table: game.table, ...out });
+  if (out.payer) { room.rps.delete(game.table); return; }
+  if (!out.draw) game.ids = out.losers; // losers play again
+  game.timer = setTimeout(() => startRpsRound(room, game), 2500);
 }
 
 function handle(c: Client, msg: ClientMsg) {
@@ -70,7 +99,7 @@ function handle(c: Client, msg: ClientMsg) {
       if (!name) return send(c.ws, { t: 'error', code: 'bad_name' });
       leave(c);
       let room = rooms.get(code);
-      if (!room) { room = { code, clients: new Set(), host: null, weather: null, dirty: true }; rooms.set(code, room); }
+      if (!room) { room = { code, clients: new Set(), host: null, weather: null, dirty: true, rps: new Map() }; rooms.set(code, room); }
       if (room.clients.size >= MAX_PLAYERS_PER_ROOM) return send(c.ws, { t: 'error', code: 'full' });
       s.n = name;
       s.c = COLOR_RE.test(msg.c) ? msg.c : '#C46A2B';
@@ -113,6 +142,28 @@ function handle(c: Client, msg: ClientMsg) {
       if (!c.room) return;
       const k: EmoteKind = msg.k === 'cheers' || msg.k === 'laugh' ? msg.k : 'wave';
       broadcast(c.room, { t: 'emo', id: s.id, k });
+      return;
+    }
+    case 'rps_start': {
+      const room = c.room;
+      if (!room) return;
+      const table = tableOf(s.seat);
+      if (table < 0) return send(c.ws, { t: 'error', code: 'rps_not_seated' });
+      if (room.rps.has(table)) return send(c.ws, { t: 'error', code: 'rps_busy' });
+      const ids = [...room.clients].filter((o) => tableOf(o.state.seat) === table).map((o) => o.state.id);
+      if (ids.length < 2) return send(c.ws, { t: 'error', code: 'rps_alone' });
+      const game: RpsGame = { table, ids, picks: new Map(), round: 0, timer: null, open: false };
+      room.rps.set(table, game);
+      startRpsRound(room, game);
+      return;
+    }
+    case 'rps_pick': {
+      const room = c.room;
+      if (!room || !isPick(msg.pick)) return;
+      const game = room.rps.get(tableOf(s.seat));
+      if (!game || !game.open || !game.ids.includes(s.id) || game.picks.has(s.id)) return;
+      game.picks.set(s.id, msg.pick);
+      if (game.picks.size === game.ids.length) finishRps(room, game);
       return;
     }
     case 'weather': {

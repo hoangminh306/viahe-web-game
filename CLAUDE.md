@@ -46,7 +46,7 @@ Art direction decided: 2D "cozy", chibi characters, AI-generated art later repla
 
 ## Roadmap (from the design doc)
 
-1. MVP before Tết (6/2/2027): order flow ✅, cheers ✅, emotes ✅, vendors ✅, cat ✅, real weather ✅, rooms ✅. Next: loyalty stamp card, VietQR donation (payOS webhook), Tết decorations, xin xăm, oẳn tù tì, bói bài.
+1. MVP before Tết (6/2/2027): order flow ✅, cheers ✅, emotes ✅, vendors ✅, cat ✅, real weather ✅, rooms ✅. Tết decorations ✅ (`src/tet.ts`, auto 17 days before → 15 days after mùng 1), xin xăm ✅ and bói bài ✅ (`src/games/fortune.ts`, client-only, one quẻ per day), oẳn tù tì ai trả tiền ✅ (server-authoritative per table in `server/src/rps.ts`; offline it plays against NPCs or the staff). Next: loyalty stamp card, VietQR donation (payOS webhook).
 2. After Tết: camera group photo (MediaPipe segmentation + canvas composite, cups match each order), travel scene (xe ôm / xe máy / đi bộ, skippable after the first visit), caro, nối từ, tarot, air hockey, cosmetics, paid private rooms.
 3. Later: cờ tướng, tiến lên, ô ăn quan, voice chat, more branches (beach, Đà Lạt), sponsors.
 

@@ -11,7 +11,7 @@
 <body>
 <header class="bar">
   <div class="logo">viahe<small>online</small></div>
-  <div class="chips"><span class="chip" id="clock">--:--</span><span class="chip" id="wx">Thời tiết</span><span class="chip" id="ppl">Đang mở quán…</span></div>
+  <div class="chips"><span class="chip" id="clock">--:--</span><span class="chip" id="wx">Thời tiết</span><span class="chip tet" id="tetc" hidden></span><span class="chip" id="ppl">Đang mở quán…</span></div>
 </header>
 <div class="stage">
   <canvas id="cv" aria-label="Quán cà phê vỉa hè VIAHE trên một con phố Việt Nam"></canvas>
@@ -23,6 +23,8 @@
     <p class="lbl">Nói chuyện và tương tác</p>
     <form class="row" id="chatf"><input id="msg" maxlength="80" placeholder="Nói gì đó với cả quán…" autocomplete="off"><button class="btn pri" type="submit">Gửi</button></form>
     <div class="row mt"><button class="btn" type="button" data-emo="wave">Vẫy tay</button><button class="btn" type="button" data-emo="cheers">Cụng ly</button><button class="btn" type="button" data-emo="laugh">Cười</button><button class="btn" type="button" id="billb" disabled>Tính tiền</button></div>
+    <p class="lbl mt">Trò chơi</p>
+    <div class="row"><button class="btn" type="button" id="xamb">Xin xăm</button><button class="btn" type="button" id="rpsb">Oẳn tù tì ai trả tiền</button><button class="btn" type="button" id="baib">Bói bài</button></div>
   </div>
   <div class="panel">
     <p class="lbl">Phòng của bạn</p>
@@ -31,6 +33,7 @@
     <div class="row mt">
       <select id="citysel" aria-label="Thành phố"></select>
       <button class="btn" type="button" id="locb">Dùng vị trí của tôi</button>
+      <select id="decsel" aria-label="Trang trí"><option value="auto">Trang trí: tự động</option><option value="tet">Trang trí: Tết</option><option value="none">Trang trí: thường</option></select>
       <select id="wsel" aria-label="Thời tiết"><option value="auto">Thời tiết thật</option><option value="sun">Thử: Nắng</option><option value="cloud">Thử: Âm u</option><option value="rain">Thử: Mưa</option></select>
     </div>
   </div>
@@ -49,6 +52,23 @@
   <h2>Hóa đơn</h2><p id="billt"></p>
   <div class="row"><button class="btn pri" type="button" id="donb">Ủng hộ quán</button><button class="btn" type="button" id="freeb">Không, cảm ơn</button></div>
   <p id="billn" class="mt"></p>
+</div></div>
+<div class="ov" id="xamov"><div class="dlg tetdlg">
+  <h2>Xin xăm đầu năm</h2><p id="xamp">Thành tâm nghĩ điều mình mong, rồi lắc ống xăm.</p>
+  <div class="ongxam" id="ongxam" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+  <div id="xamres" hidden><canvas id="xamcv" width="600" height="820"></canvas></div>
+  <div class="row mt"><button class="btn pri" type="button" id="lacb">Lắc ống xăm</button><a class="btn" id="xamsave" hidden download="que-xam-viahe.png">Lưu ảnh</a><button class="btn" type="button" data-close>Đóng</button></div>
+  <p class="small">Mỗi ngày xin một quẻ. Chỉ để giải trí.</p>
+</div></div>
+<div class="ov" id="baiov"><div class="dlg">
+  <h2>Bói bài Tây</h2><p>Bấm lật từng lá. Chỉ để giải trí.</p>
+  <div class="cards" id="cards"></div>
+  <div class="row mt"><button class="btn pri" type="button" id="xaob">Xào bài lại</button><button class="btn" type="button" data-close>Đóng</button></div>
+</div></div>
+<div class="ov light" id="rpsov"><div class="dlg">
+  <h2>Oẳn tù tì!</h2><p id="rpsnote"></p>
+  <div class="bar"><span id="rpsbar"></span></div>
+  <div class="row rps"><button class="btn" type="button" data-rps="keo">Kéo</button><button class="btn" type="button" data-rps="bua">Búa</button><button class="btn" type="button" data-rps="bao">Bao</button></div>
 </div></div>
 <script type="module" src="/src/main.ts"></script>
 </body>

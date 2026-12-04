@@ -41,3 +41,30 @@ input,select{min-height:44px;font-size:16px;border-radius:12px;border:1px solid 
 .menu button:disabled{opacity:.4;cursor:default}
 .menu .pr{white-space:nowrap;color:var(--acc);font-weight:700}
 .menu small{display:block;font-weight:500;opacity:.7;font-size:13px}
+
+/* Tết + games */
+.chip.tet{background:#C8231F;color:#FFE27A;border-color:#C8231F}
+.small{font-size:13px;opacity:.7;margin:10px 0 0}
+.tetdlg{border-color:#C8231F}
+#xamcv{width:100%;height:auto;aspect-ratio:600/820;border-radius:10px;display:block}
+a.btn{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
+.ongxam{position:relative;width:90px;height:130px;margin:8px auto 4px;background:linear-gradient(90deg,#8C3A1C,#B8562A,#8C3A1C);border-radius:10px 10px 16px 16px}
+.ongxam span{position:absolute;bottom:100px;width:6px;height:60px;background:#E9C98A;border-radius:3px}
+.ongxam span:nth-child(1){left:20px}.ongxam span:nth-child(2){left:32px;height:70px}.ongxam span:nth-child(3){left:44px;height:64px}.ongxam span:nth-child(4){left:56px;height:72px}.ongxam span:nth-child(5){left:68px}
+.ongxam.shake{animation:shake .18s ease-in-out 9}
+@keyframes shake{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(8deg)}}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:start}
+.card{display:block;width:100%;perspective:600px;background:none;border:0;padding:0;cursor:pointer;font:inherit;color:inherit;text-align:center}
+.card .in{position:relative;aspect-ratio:5/7;transition:transform .5s;transform-style:preserve-3d}
+.card.up .in{transform:rotateY(180deg)}
+.card .f,.card .b{position:absolute;inset:0;border-radius:10px;backface-visibility:hidden;display:grid;place-items:center}
+.card .b{background:repeating-linear-gradient(45deg,#C46A2B 0 8px,#A9551E 8px 16px);border:3px solid #E8DCC4}
+.card .f{transform:rotateY(180deg);background:#FFFDF7;border:2px solid #CDBFA6;font-size:34px;font-weight:700;color:#17140F}
+.card .f.red{color:#C8231F}
+.card small{display:block;font-size:12px;font-weight:700;margin-top:6px;opacity:.75}
+.card p{font-size:13px;margin:4px 0 0;min-height:3.2em}
+.ov.light{background:transparent;place-items:end center;pointer-events:none}
+.ov.light .dlg{pointer-events:auto;box-shadow:0 10px 40px #0006;margin-bottom:16px}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-bottom:12px}
+.bar span{display:block;height:100%;width:100%;background:var(--acc)}
+.rps .btn{flex:1;min-height:56px;font-size:18px}

@@ -32,7 +32,11 @@ export type ClientMsg =
   | { t: 'drink'; dr: number | null }
   | { t: 'say'; text: string }
   | { t: 'emo'; k: EmoteKind }
-  | { t: 'weather'; w: RoomWeather };
+  | { t: 'weather'; w: RoomWeather }
+  | { t: 'rps_start' }
+  | { t: 'rps_pick'; pick: RpsPick };
+
+export type RpsPick = 'keo' | 'bua' | 'bao';
 
 export type EmoteKind = 'wave' | 'cheers' | 'laugh';
 
@@ -42,7 +46,12 @@ export type ServerMsg =
   | { t: 'snap'; players: PlayerState[]; weather: RoomWeather | null }
   | { t: 'say'; id: string; text: string }
   | { t: 'emo'; id: string; k: EmoteKind }
-  | { t: 'error'; code: 'full' | 'bad_room' | 'bad_name' | 'rate' | 'seat_taken' };
+  | { t: 'rps_round'; table: number; ids: string[]; ms: number; round: number }
+  | { t: 'rps_result'; table: number; picks: Record<string, RpsPick>; losers: string[]; payer: string | null; draw: boolean }
+  | { t: 'error'; code: 'full' | 'bad_room' | 'bad_name' | 'rate' | 'seat_taken' | 'rps_alone' | 'rps_busy' | 'rps_not_seated' };
+
+export const SEATS_PER_TABLE = 4;
+export const RPS_PICK_MS = 5000;
 
 export const ROOM_RE = /^[a-z0-9][a-z0-9-]{2,29}$/;
 export const COLOR_RE = /^#[0-9a-fA-F]{6}$/;

@@ -1,6 +1,6 @@
 // WebSocket client for the VIAHE server, with automatic reconnect.
 // When no server URL is configured (e.g. the single-file preview) the game runs offline with NPCs only.
-import type { ClientMsg, ServerMsg, PlayerState, RoomWeather, EmoteKind } from '../../shared/protocol';
+import type { ClientMsg, ServerMsg, PlayerState, RoomWeather, EmoteKind, RpsPick } from '../../shared/protocol';
 
 export type NetStatus = 'offline' | 'connecting' | 'online';
 
@@ -11,6 +11,8 @@ export interface NetHandlers {
   emo(id: string, k: EmoteKind): void;
   error(code: string): void;
   status(s: NetStatus): void;
+  rpsRound(table: number, ids: string[], ms: number, round: number): void;
+  rpsResult(table: number, picks: Record<string, RpsPick>, losers: string[], payer: string | null, draw: boolean): void;
 }
 
 export class Net {
@@ -24,6 +26,8 @@ export class Net {
   constructor(private url: string | null, private h: NetHandlers) {}
 
   get enabled() { return !!this.url; }
+  // True after several failed attempts in a row: the server is down or the URL is wrong.
+  get failing() { return this.status !== 'online' && this.retry >= 3; }
 
   join(room: string, n: string, c: string) {
     this.joinMsg = { t: 'join', room, n, c };
@@ -46,6 +50,8 @@ export class Net {
       else if (m.t === 'say') this.h.say(m.id, m.text);
       else if (m.t === 'emo') this.h.emo(m.id, m.k);
       else if (m.t === 'error') this.h.error(m.code);
+      else if (m.t === 'rps_round') this.h.rpsRound(m.table, m.ids, m.ms, m.round);
+      else if (m.t === 'rps_result') this.h.rpsResult(m.table, m.picks, m.losers, m.payer, m.draw);
     };
     ws.onclose = () => {
       if (this.ws !== ws) return;
@@ -73,4 +79,7 @@ export class Net {
   say(text: string) { this.send({ t: 'say', text }); }
   emo(k: EmoteKind) { this.send({ t: 'emo', k }); }
   weather(w: RoomWeather) { this.send({ t: 'weather', w }); }
+  rpsStart() { this.send({ t: 'rps_start' }); }
+  rpsPick(pick: RpsPick) { this.send({ t: 'rps_pick', pick }); }
+  get online() { return this.status === 'online'; }
 }

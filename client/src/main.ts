@@ -8,6 +8,10 @@ import { drawTable, drawStool, drawCat, drawBike, type Bike } from './draw/props
 import { drawVendor, VENDORS, type VendorDef } from './draw/vendors';
 import { Net } from './net';
 import { fetchWeather, locate, simulated, darkness, type Place } from './weather';
+import { isTet, countdownText, drawTetBack, drawTetFront, type DecorMode } from './tet';
+import { QUE, drawQue, renderQueCard, drawCards, meaning, SUITS, RANKS, POSITIONS } from './games/fortune';
+import { RpsPanel, PICK_SAY, resolveLocal, randomPick, PICK_MS } from './games/rps';
+import type { RpsPick } from '../../shared/protocol';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const store = {
@@ -77,6 +81,7 @@ let place: Place = CITIES.find((c) => c.name === store.get('vh_city')) ?? CITIES
 let localW: RoomWeather = simulated(place.name);
 let roomW: RoomWeather | null = null;
 let override: string = 'auto';
+let decor: DecorMode = 'auto';
 let isHost = true;
 function weather(): RoomWeather {
   if (override !== 'auto') return { ...(roomW ?? localW), kind: override as RoomWeather['kind'] };
@@ -114,8 +119,13 @@ const net = new Net(serverUrl, {
     if (code === 'full') sayOn(staff, 'Phòng này đủ 12 người rồi, bạn vào phòng khác nha!');
     if (code === 'seat_taken') { me.seat = null; me.goSeat = null; sayOn(staff, 'Ghế đó có người ngồi rồi nè!'); }
     if (code === 'rate') sayOn(staff, 'Từ từ thôi, nói chậm lại xíu nha!');
+    if (code === 'rps_alone') startLocalRps();
+    if (code === 'rps_busy') sayOn(staff, 'Bàn này đang oẳn tù tì rồi đó!');
+    if (code === 'rps_not_seated') sayOn(staff, 'Ngồi vào bàn rồi mới oẳn tù tì được nha!');
   },
   status() { chips(); },
+  rpsRound(_table, ids, ms, round) { onRpsRound(ids, ms, round, false); },
+  rpsResult(_table, picks, losers, payer, draw) { onRpsResult(picks, losers, payer, draw); },
 });
 function pushMove(force = false) { if (me.n) net.move(me.x, me.y, me.tx, me.ty, me.goSeat ?? me.seat, force); }
 
@@ -180,6 +190,8 @@ function render(t: number) {
   drawSky(ctx, dk, w.kind);
   drawStreet(ctx);
   drawPerson(ctx, { x: staff.x, y: staff.y, shirt: '#2E5E3E', apron: true, hair: '#17140F' }, t);
+  const tet = isTet(decor);
+  if (tet) drawTetBack(ctx, t);
 
   const ents: { y: number; f: () => void }[] = [];
   TABLES.forEach((tb) => ents.push({ y: tb.y - 1, f: () => drawTable(ctx, tb) }));
@@ -212,6 +224,7 @@ function render(t: number) {
     rain.forEach((r) => { ctx.moveTo(r.x, r.y); ctx.lineTo(r.x + 3, r.y - 14); }); ctx.stroke();
   }
 
+  if (tet) drawTetFront(ctx, frameDt, dk, t);
   for (const p of people) drawNameTag(ctx, p.x, p.y, p.kind === 'me' ? `${p.n} (bạn)` : p.n, p.kind);
   for (const p of people) drawBubble(ctx, p.x, (isSitting(p) ? p.y - 10 : p.y) - 70, p.say, n - p.sayAt);
   drawBubble(ctx, staff.x, staff.y - 70, staff.say, n - staff.sayAt);
@@ -230,15 +243,19 @@ function chips() {
   $('clock').textContent = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   const sky = darkness() > 0.3 && w.kind === 'sun' ? 'Trời quang' : WX_NAME[w.kind];
   $('wx').textContent = `${w.city} · ${sky} · ${w.tempC}°C`;
+  const tc = $('tetc'), cd = countdownText();
+  tc.hidden = !cd || !isTet(decor) && !cd.startsWith('Còn');
+  tc.textContent = cd;
   const ppl = $('ppl');
   if (!net.enabled) ppl.textContent = 'Chơi một mình (chưa có máy chủ)';
+  else if (net.failing) ppl.textContent = 'Không kết nối được máy chủ';
   else if (net.status !== 'online') ppl.textContent = 'Đang kết nối…';
   else ppl.textContent = peers.size ? `${peers.size + 1} người trong phòng` : 'Chỉ có bạn trong phòng';
 }
 
-let last = now(), acc = 0;
+let last = now(), acc = 0, frameDt = 0.016;
 function loop(t: number) {
-  const dt = Math.min(0.05, (t - last) / 1000); last = t;
+  const dt = Math.min(0.05, (t - last) / 1000); last = t; frameDt = dt;
   update(dt); render(t / 1000);
   acc += dt; if (acc > 5) { acc = 0; chips(); }
   requestAnimationFrame(loop);
@@ -326,6 +343,145 @@ $('locb').addEventListener('click', () => {
 });
 $<HTMLSelectElement>('wsel').addEventListener('change', (e) => { override = (e.target as HTMLSelectElement).value; chips(); });
 setInterval(refreshWeather, 15 * 60 * 1000);
+$<HTMLSelectElement>('decsel').addEventListener('change', (e) => { decor = (e.target as HTMLSelectElement).value as DecorMode; chips(); });
+
+// ---------- games: who is who
+type Talker = { say: string; sayAt: number; n?: string };
+function talker(id: string): Talker | null {
+  if (id === 'me' || id === myId) return me;
+  if (id === 'staff') return staff;
+  return peers.get(id) ?? bots.find((b) => b.id === id) ?? null;
+}
+const nameOf = (id: string) => (id === 'staff' ? 'chị nhân viên' : talker(id)?.n ?? 'ai đó');
+
+// ---------- oẳn tù tì ai trả tiền
+const rpsPanel = new RpsPanel();
+let localRps: { ids: string[]; round: number; mine: RpsPick | null } | null = null;
+function onRpsRound(ids: string[], ms: number, round: number, local: boolean) {
+  const meKey = local ? 'me' : myId;
+  if (round === 1) sayOn(staff, 'Oẳn tù tì ra cái gì ra cái này!');
+  if (!ids.includes(meKey)) return;
+  rpsPanel.open(ms, round, ids.length, (p) => {
+    sayOn(me, PICK_SAY[p]);
+    if (local && localRps) localRps.mine = p; else net.rpsPick(p);
+  });
+}
+function onRpsResult(picks: Record<string, RpsPick>, losers: string[], payer: string | null, draw: boolean) {
+  rpsPanel.close();
+  for (const [id, p] of Object.entries(picks)) { const a = talker(id); if (a) sayOn(a, PICK_SAY[p]); }
+  setTimeout(() => {
+    if (draw) sayOn(staff, 'Hòa rồi, oẳn lại nha!');
+    else if (payer) {
+      const a = talker(payer);
+      if (a) sayOn(a, 'Thôi được, bàn này tui bao!');
+      sayOn(staff, `${nameOf(payer)} bao cả bàn nha!`);
+    } else sayOn(staff, `Còn ${losers.length} người, chơi tiếp!`);
+  }, 1300);
+}
+function startLocalRps() {
+  if (me.seat === null) { sayOn(staff, 'Ngồi vào bàn rồi mới oẳn tù tì được nha!'); return; }
+  const table = SEATS[me.seat].t;
+  const ids = ['me', ...bots.filter((b) => !b.hidden && b.seat !== null && SEATS[b.seat].t === table).map((b) => b.id)];
+  if (ids.length < 2) { ids.push('staff'); }
+  localRps = { ids, round: 0, mine: null };
+  localRound();
+}
+function localRound() {
+  if (!localRps) return;
+  const g = localRps;
+  g.round += 1; g.mine = null;
+  onRpsRound(g.ids, PICK_MS, g.round, true);
+  setTimeout(() => {
+    const picks: Record<string, RpsPick> = {};
+    for (const id of g.ids) picks[id] = id === 'me' ? g.mine ?? randomPick() : randomPick();
+    const out = resolveLocal(g.ids, picks);
+    onRpsResult(picks, out.losers, out.payer, out.draw);
+    if (out.payer) { localRps = null; return; }
+    if (!out.draw) g.ids = out.losers;
+    if (!g.ids.includes('me')) { localRps = null; finishBotsOnly(g.ids); return; }
+    setTimeout(localRound, 2500);
+  }, PICK_MS + 300);
+}
+// When I'm out, the remaining NPCs settle it among themselves.
+function finishBotsOnly(ids: string[]) {
+  setTimeout(() => {
+    let left = ids;
+    while (left.length > 1) {
+      const picks: Record<string, RpsPick> = {};
+      for (const id of left) picks[id] = randomPick();
+      const out = resolveLocal(left, picks);
+      if (!out.draw) left = out.losers;
+    }
+    onRpsResult({}, [], left[0], false);
+  }, 2500);
+}
+$('rpsb').addEventListener('click', () => {
+  if (!me.n) return;
+  if (me.seat === null) { sayOn(staff, 'Ngồi vào bàn rồi mới oẳn tù tì được nha!'); return; }
+  if (net.online) net.rpsStart(); else startLocalRps();
+});
+
+// ---------- xin xăm (one per day)
+const today = () => new Date().toDateString();
+function showQue(q: ReturnType<typeof drawQue>) {
+  const card = renderQueCard(q, me.n || 'Khách VIAHE');
+  const cv2 = $<HTMLCanvasElement>('xamcv');
+  cv2.getContext('2d')!.drawImage(card, 0, 0);
+  $('xamres').hidden = false; $('ongxam').hidden = true; $('lacb').hidden = true;
+  $('xamp').textContent = `Quẻ số ${q.no}: ${q.rank}`;
+  const a = $<HTMLAnchorElement>('xamsave');
+  try { a.href = card.toDataURL('image/png'); a.hidden = false; } catch { a.hidden = true; }
+}
+$('xamb').addEventListener('click', () => {
+  const saved = store.get('vh_xam');
+  $('xamres').hidden = true; $('ongxam').hidden = false; $('lacb').hidden = false; $<HTMLAnchorElement>('xamsave').hidden = true;
+  $('xamp').textContent = 'Thành tâm nghĩ điều mình mong, rồi lắc ống xăm.';
+  if (saved) {
+    try { const o = JSON.parse(saved); if (o.d === today()) { const q = QUE.find((x) => x.no === o.no); if (q) showQue(q); } } catch { /* ignore */ }
+  }
+  show('xamov', true);
+});
+$('lacb').addEventListener('click', () => {
+  const ong = $('ongxam');
+  ong.classList.remove('shake'); void ong.offsetWidth; ong.classList.add('shake');
+  $<HTMLButtonElement>('lacb').disabled = true;
+  setTimeout(() => {
+    $<HTMLButtonElement>('lacb').disabled = false;
+    const q = drawQue();
+    store.set('vh_xam', JSON.stringify({ d: today(), no: q.no }));
+    showQue(q);
+    const line = `Xin được quẻ số ${q.no}, ${q.rank.toLowerCase()}!`;
+    sayOn(me, line); net.say(line);
+  }, 1700);
+});
+
+// ---------- bói bài Tây
+function dealCards() {
+  const box = $('cards'); box.textContent = '';
+  drawCards(3).forEach((c, i) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'card';
+    const inner = document.createElement('div'); inner.className = 'in';
+    const back = document.createElement('div'); back.className = 'b';
+    const face = document.createElement('div'); face.className = 'f' + (SUITS[c.suit].red ? ' red' : '');
+    face.textContent = `${RANKS[c.rank]}${SUITS[c.suit].s}`;
+    inner.append(back, face);
+    const pos = document.createElement('small'); pos.textContent = POSITIONS[i];
+    const txt = document.createElement('p');
+    b.append(inner, pos, txt);
+    b.addEventListener('click', () => {
+      if (b.classList.contains('up')) return;
+      b.classList.add('up'); txt.textContent = meaning(c);
+      if (box.querySelectorAll('.up').length === 3) {
+        const line = `Bói được ${[...box.querySelectorAll('.f')].map((f) => f.textContent).join(' ')}`;
+        sayOn(me, line); net.say(line);
+      }
+    });
+    box.appendChild(b);
+  });
+
+}
+$('baib').addEventListener('click', () => { dealCards(); show('baiov', true); });
+$('xaob').addEventListener('click', dealCards);
 
 // ---------- rooms
 function roomFromHash() {
