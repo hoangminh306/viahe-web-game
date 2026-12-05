@@ -55,6 +55,24 @@ async function news() {
   });
 }
 
+// ---------- chuyện lạ: real headlines about mysteries and strange happenings (science + world desks too)
+const STRANGE_FEEDS = [
+  { name: 'VnExpress Khoa học', url: 'https://vnexpress.net/rss/khoa-hoc.rss' },
+  { name: 'VnExpress Thế giới', url: 'https://vnexpress.net/rss/the-gioi.rss' },
+];
+const STRANGE_RE = /bí ẩn|kỳ lạ|kì lạ|lạ lùng|tâm linh|hiện tượng lạ|huyền bí|kỳ bí|giải mã|UFO|vật thể lạ|ma ám|xác ướp|lăng mộ|cổ đại|lời nguyền/i;
+async function strange() {
+  return cached('strange', 30 * 60_000, async () => {
+    const extra = await Promise.allSettled(STRANGE_FEEDS.map(async (f) => ({ name: f.name, items: parseRss(await get(f.url, 'text') as string) })));
+    const base = await news().catch(() => ({ papers: [] as { name: string; items: { title: string; link: string; img: string }[] }[] }));
+    const all = [...extra.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : [])), ...base.papers];
+    const seen = new Set<string>();
+    const items = all.flatMap((p) => p.items.filter((it) => STRANGE_RE.test(it.title)).map((it) => ({ title: it.title, link: it.link, img: it.img, paper: p.name })))
+      .filter((it) => !seen.has(it.link) && seen.add(it.link)).slice(0, 10);
+    return { at: Date.now(), items };
+  });
+}
+
 // ---------- radio
 const RB = ['https://de1.api.radio-browser.info', 'https://de2.api.radio-browser.info', 'https://fi1.api.radio-browser.info', 'https://nl1.api.radio-browser.info'];
 const RADIO_SETS: Record<string, string> = {
@@ -236,6 +254,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
       case '/api/radio': send(200, await radio(u.searchParams.get('set') ?? 'vn')); break;
       case '/api/music': send(200, await music(u.searchParams.get('tag') ?? 'lofi')); break;
       case '/api/lottery': send(200, await lottery()); break;
+      case '/api/strange': send(200, await strange()); break;
       case '/api/football': send(200, await football(u.searchParams.get('l') ?? 'vn')); break;
       default: send(404, { error: 'not found' });
     }

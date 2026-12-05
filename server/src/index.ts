@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
 import {
   MAX_PLAYERS_PER_ROOM, SEAT_COUNT, MENU_COUNT, ROOM_RE, COLOR_RE, SEATS_PER_TABLE, PHOTO_IMG_MAX, PHOTO_COUNTDOWN_MS, VOICE_MAX_MS, VOICE_AUDIO_MAX, AUDIO_RE, normAudio, FACE_RE, isEmote, NOTE_COLORS, type PublicRoom, type Note, type Booking,
-  type ClientMsg, type YtState, YT_ID_RE, type ServerMsg, type PlayerState, type RoomWeather, type EmoteKind, type Photo, type PhotoPart,
+  type ClientMsg, type YtState, type Poll, YT_ID_RE, type ServerMsg, type PlayerState, type RoomWeather, type EmoteKind, type Photo, type PhotoPart,
 } from '../../shared/protocol.ts';
 import { cleanText } from './filter.ts';
 import { resolve, isPick, PICK_MS, type RpsGame } from './rps.ts';
@@ -33,6 +33,8 @@ interface Client {
   lastCat: number;
   lastTreat: number;
   lastYt: number;
+  lastRoll: number;
+  lastPoll: number;
   tok: string;
   alive: boolean;
 }
@@ -59,6 +61,7 @@ interface Room {
   keep: Keep; // notes wall, bookings, cat (outlive the room)
   merges: [number, number][]; // tables pushed together
   yt: YtState | null; // the shared screen
+  poll: Poll | null;
 }
 
 interface TableGame { table: number; eng: Engine<BaseState>; s: BaseState; sentV: number; sentAt: number; endedAt: number }
@@ -157,7 +160,7 @@ function handle(c: Client, msg: ClientMsg) {
       if (!name) return send(c.ws, { t: 'error', code: 'bad_name' });
       leave(c);
       let room = rooms.get(code);
-      if (!room) { room = { code, clients: new Set(), host: null, weather: null, dirty: true, rps: new Map(), shoots: new Map(), photos: [], games: new Map(), radio: null, pub: null, bans: new Map(), knocks: new Map(), keep: keepOf(code), merges: [], yt: null }; rooms.set(code, room); }
+      if (!room) { room = { code, clients: new Set(), host: null, weather: null, dirty: true, rps: new Map(), shoots: new Map(), photos: [], games: new Map(), radio: null, pub: null, bans: new Map(), knocks: new Map(), keep: keepOf(code), merges: [], yt: null, poll: null }; rooms.set(code, room); }
       if (room.clients.size >= MAX_PLAYERS_PER_ROOM) return send(c.ws, { t: 'error', code: 'full' });
       c.tok = typeof msg.tok === 'string' ? msg.tok.slice(0, 40) : '';
       if (c.tok && (room.bans.get(c.tok) ?? 0) > Date.now()) return send(c.ws, { t: 'error', code: 'banned' });
@@ -173,6 +176,7 @@ function handle(c: Client, msg: ClientMsg) {
       if (room.photos.length) send(c.ws, { t: 'photos', list: room.photos });
       if (room.radio) send(c.ws, { t: 'radio', ...room.radio });
       if (room.yt) send(c.ws, { t: 'yt', v: room.yt, now: Date.now() });
+      if (room.poll) send(c.ws, { t: 'poll', poll: room.poll });
       send(c.ws, { t: 'notes', list: room.keep.notes.map(pubNote) });
       send(c.ws, { t: 'bookings', list: room.keep.bookings.map(pubBook) });
       send(c.ws, { t: 'cat', cat: room.keep.cat });
@@ -441,6 +445,40 @@ function handle(c: Client, msg: ClientMsg) {
       broadcast(room, { t: 'yt', v: room.yt, now: t, by: s.n, op: msg.op });
       return;
     }
+    case 'roll': {
+      const room = c.room;
+      if (!room) return;
+      const t = Date.now();
+      if (t - c.lastRoll < 4000) return send(c.ws, { t: 'error', code: 'rate' });
+      c.lastRoll = t;
+      if (!Number.isInteger(msg.seed) || !Array.isArray(msg.pool) || msg.pool.length < 1 || msg.pool.length > 200) return;
+      const pool = msg.pool.filter((x) => Number.isInteger(x) && x >= 0 && x < 500).slice(0, 200);
+      if (!pool.length) return;
+      broadcast(room, { t: 'roll', by: s.n, seed: (msg.seed as number) >>> 0, pool });
+      return;
+    }
+    case 'poll': {
+      const room = c.room;
+      if (!room) return;
+      const t = Date.now();
+      if (msg.op === 'new') {
+        if (t - c.lastPoll < 5000) return send(c.ws, { t: 'error', code: 'rate' });
+        c.lastPoll = t;
+        const q = cleanText(String(msg.q ?? '')).slice(0, 80).trim();
+        const opts = (Array.isArray(msg.opts) ? msg.opts : []).map((o) => cleanText(String(o)).slice(0, 40).trim()).filter(Boolean).slice(0, 6);
+        if (!q || opts.length < 2) return;
+        room.poll = { id: NID(), q, opts, votes: {}, names: {}, by: s.n, byId: s.id, open: true, at: t };
+      } else if (!room.poll) return;
+      else if (msg.op === 'vote') {
+        if (!room.poll.open || !Number.isInteger(msg.i) || msg.i < 0 || msg.i >= room.poll.opts.length) return;
+        room.poll.votes[s.id] = msg.i; room.poll.names[s.id] = s.n;
+      } else if (msg.op === 'close') {
+        if (room.poll.byId !== s.id && room.host !== c) return;
+        room.poll.open = false;
+      } else return;
+      broadcast(room, { t: 'poll', poll: room.poll });
+      return;
+    }
     case 'game_start': {
       const room = c.room;
       if (!room || !isGameKind(msg.kind)) return;
@@ -488,7 +526,7 @@ const wss = new WebSocketServer({ server: http, maxPayload: 256 * 1024 });
 
 wss.on('connection', (ws) => {
   const c: Client = {
-    ws, room: null, lastSay: 0, lastPhoto: 0, lastVoice: 0, lastRadio: 0, rtcWindow: 0, rtcCount: 0, lastKnock: 0, lastNote: 0, lastCat: 0, lastTreat: 0, lastYt: 0, tok: '', alive: true,
+    ws, room: null, lastSay: 0, lastPhoto: 0, lastVoice: 0, lastRadio: 0, rtcWindow: 0, rtcCount: 0, lastKnock: 0, lastNote: 0, lastCat: 0, lastTreat: 0, lastYt: 0, lastRoll: 0, lastPoll: 0, tok: '', alive: true,
     state: { id: randomUUID().slice(0, 8), n: '', c: '#C46A2B', x: 560, y: 300, tx: 560, ty: 300, seat: null, dr: null },
   };
   ws.on('pong', () => { c.alive = true; });

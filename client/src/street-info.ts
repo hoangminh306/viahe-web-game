@@ -6,7 +6,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '') 
 
 let apiBase: string | null = null;
 export function setApiBase(wsUrl: string | null) { apiBase = wsUrl ? wsUrl.replace(/^ws/, 'http').replace(/\/$/, '') : null; }
-async function api<T>(path: string): Promise<T> {
+export async function api<T>(path: string): Promise<T> {
   if (!apiBase) throw new Error('offline');
   const r = await fetch(`${apiBase}${path}`);
   if (!r.ok) throw new Error(String(r.status));

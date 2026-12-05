@@ -1,6 +1,9 @@
 // VIAHE Online: game loop, world state, input and UI wiring.
 import { rr, FONT } from './draw/util';
 import { love, type LoveResult } from './games/love';
+import { initStories, openStories, blackoutNow, forceBlackout, blackoutWindow } from './stories';
+import { api as feedApi } from './street-info';
+import { initFood, onRoll, onPoll, pollNow, openFood } from './food';
 import { initWatch, onYt, openWatch, floatReact, watching } from './watch';
 import { W, H, WALK, TABLES, SEATS, COUNTER, MENU, SHIRTS, CITIES } from './config';
 import { ROOM_RE, skyLabel, type PlayerState, type RoomWeather, type EmoteKind } from '../../shared/protocol';
@@ -262,6 +265,12 @@ const net = new Net(serverUrl, {
     setTimeout(() => { if (!ptt.recording) miclbl.textContent = 'Giữ để nói'; }, 2000);
   },
   yt(v, t, by, op) { onYt(v, t, by, op); },
+  roll(by, seed, pool) { onRoll(by, seed, pool); if (by !== me.n) sayOn(staff, `${by} đang mở hòm "Ăn gì đây?", bấm 🍜 để xem cùng!`); },
+  poll(p) {
+    const was = pollNow(); onPoll(p);
+    if (p && p.open && was?.id !== p.id && p.byId !== myId) sayOn(staff, `${p.by} hỏi cả quán: "${p.q}" Bấm 🍜 Ăn gì đây? để chọn nha!`);
+    if (p && !p.open && was?.open) { const counts = p.opts.map((_, i) => Object.values(p.votes).filter((v) => v === i).length), top = Math.max(...counts); if (top > 0) sayOn(staff, `Chốt rồi nha: ${p.opts.filter((_, i) => counts[i] === top).join(' hoặc ')}!`); }
+  },
   radio(m) {
     onRadio(m);
     if (m.url && m.by !== me.n) sayOn(staff, `${m.by} vừa mở ${m.title || 'nhạc'} nè!`);
@@ -414,9 +423,55 @@ function catStep(dt: number) {
 
 let glowIn = 0, glowSaved = false; // inside the Glow Up shop since (ms)
 
+// ---------- cúp điện: the street goes dark for a few minutes once an evening; candles and stories
+let blackoutOn = false, blackoutWarned = 0, lightsBack = 0;
+function blackoutLevel(n: number) {
+  const b = blackoutNow(roomCode, Date.now());
+  // power coming back: the lights flicker a few times
+  if (!b && lightsBack && n - lightsBack < 1200) return Math.floor((n - lightsBack) / 150) % 2 ? 1 : 0;
+  return b ? 1 : 0;
+}
+function blackoutTick() {
+  const b = blackoutNow(roomCode, Date.now());
+  if (b && !blackoutOn) {
+    blackoutOn = true; $('blkc').hidden = false;
+    sayOn(staff, pick(['Ủa cúp điện rồi bà con ơi! Đợi xíu em thắp nến nha!', 'Trời ơi cúp điện! Ai có chuyện gì hay kể nghe đi!']));
+    const teller = bots.find((x) => x.n && x.seat !== null) ?? bots.find((x) => x.n);
+    if (teller) setTimeout(() => sayOn(teller, 'Tối thui vầy, để chú kể chuyện lạ có thật cho nghe nè. Bấm vô bàn có nến nha!'), 2500);
+  } else if (!b && blackoutOn) {
+    blackoutOn = false; $('blkc').hidden = true; lightsBack = now();
+    sayOn(staff, 'Có điện lại rồi!!'); burst(SHOP_MID, 200, 40);
+    for (const x of bots.filter((y) => y.n).slice(0, 3)) setTimeout(() => sayOn(x, pick(['Yeee có điện!', 'Đang tới đoạn hay mà!', 'Hú hồn!'])), 400 + Math.random() * 900);
+  } else if (!b) {
+    const w = blackoutWindow(roomCode), left = w.start - Date.now();
+    if (left > 0 && left < 5 * 60_000 && blackoutWarned !== w.start) { blackoutWarned = w.start; sayOn(staff, 'Nghe nói khu mình sắp cúp điện đó nha, em chuẩn bị nến rồi!'); }
+  }
+}
+setInterval(blackoutTick, 1000);
+const SHOP_MID = 560;
+function drawCandles(t: number, k: number) {
+  const spots = [...TABLES.map((tb) => ({ x: tb.x, y: tb.y - 24 })), { x: COUNTER.x + COUNTER.w / 2, y: COUNTER.y + 8 }];
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (const [i, s] of spots.entries()) {
+    const fl = 0.85 + Math.sin(t * 11 + i * 2) * 0.08 + Math.sin(t * 23 + i) * 0.05;
+    const g = ctx.createRadialGradient(s.x, s.y - 6, 2, s.x, s.y - 6, 95 * fl);
+    g.addColorStop(0, `rgba(255,190,110,${0.55 * k})`); g.addColorStop(0.4, `rgba(255,150,70,${0.18 * k})`); g.addColorStop(1, 'rgba(255,150,70,0)');
+    ctx.fillStyle = g; ctx.fillRect(s.x - 110, s.y - 116, 220, 220);
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  for (const [i, s] of spots.entries()) {
+    ctx.fillStyle = '#F5EEE0'; ctx.fillRect(s.x - 3, s.y - 8, 6, 10); // the candle
+    const fl = Math.sin(t * 13 + i) * 1.2;
+    ctx.fillStyle = '#FFB13B'; ctx.beginPath(); ctx.ellipse(s.x + fl * 0.3, s.y - 12, 2.6, 5 + fl * 0.4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#FFF4C2'; ctx.beginPath(); ctx.ellipse(s.x + fl * 0.3, s.y - 11, 1.2, 2.6, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
 // ---------- render
 function render(t: number) {
-  const w = weather(), dk = darkness(), n = now();
+  const w = weather(), n = now(), blk = blackoutLevel(n), dk = Math.max(darkness(), blk * 0.86);
   ctx.setTransform(DPR * view.k, 0, 0, DPR * view.k, -view.camX * DPR * view.k, 0);
   ctx.clearRect(0, 0, W, H);
   drawSky(ctx, dk, w.kind);
@@ -481,8 +536,9 @@ function render(t: number) {
   if (w.kind !== 'sun') { ctx.fillStyle = w.kind === 'rain' ? 'rgba(40,50,64,.26)' : 'rgba(70,74,80,.16)'; ctx.fillRect(0, 0, W, H); }
   else if (dk < 0.1) { ctx.fillStyle = 'rgba(255,200,120,.06)'; ctx.fillRect(0, 0, W, H); }
   if (dk > 0) { ctx.fillStyle = `rgba(12,14,30,${dk})`; ctx.fillRect(0, 0, W, H); }
-  drawNightLights(ctx, dk, t);
-  if (dk > 0.15) { drawGlowHouse(ctx, t, dk, glowIn > 0, true); const w = watching(); if (w) drawMarquee(ctx, t, w.by, w.playing); } // the neon stays bright at night
+  if (blk < 0.5) drawNightLights(ctx, dk, t);
+  if (blk > 0) drawCandles(t, blk);
+  if (dk > 0.15 && blk < 0.5) { drawGlowHouse(ctx, t, dk, glowIn > 0, true); const w = watching(); if (w) drawMarquee(ctx, t, w.by, w.playing); } // the neon stays bright at night
   if (rain.length) {
     ctx.strokeStyle = 'rgba(210,225,240,.55)'; ctx.lineWidth = 1.2; ctx.beginPath();
     rain.forEach((r) => { ctx.moveTo(r.x, r.y); ctx.lineTo(r.x + 3, r.y - 14); }); ctx.stroke();
@@ -628,7 +684,7 @@ function hotspots(): Spot[] {
   { const G = glowBox(); out.push(r(G.x0, G.sign[1] - 4, G.x1, G.y + 4, 'Tiệm Glow Up: đổi diện mạo')); }
   out.push(r(COUNTER.x - 20, COUNTER.y - 40, COUNTER.x + COUNTER.w + 20, COUNTER.y + COUNTER.h + 20, 'Gọi món'));
   out.push(r(cat.x - 24, cat.y - 44, cat.x + 24, cat.y + 6, 'Mèo quán'));
-  TABLES.forEach((t, i) => out.push(r(t.x - 34, t.y - 40, t.x + 34, t.y + 4, `Bàn ${i + 1}`)));
+  TABLES.forEach((t, i) => out.push(r(t.x - 34, t.y - (blackoutOn ? 60 : 40), t.x + 34, t.y + 4, blackoutOn ? '🕯️ Nghe kể chuyện' : `Bàn ${i + 1}`)));
   if (vendor) out.push(r(vendor.x - 60, 360, vendor.x + 60, 460, 'Gánh hàng rong'));
   return out;
 }
@@ -694,6 +750,7 @@ function tap(e: PointerEvent) {
   if (p.x > NEWS.x - 18 && p.x < NEWS.x + 44 && p.y > NEWS.y - 60 && p.y < NEWS.y + 8) { newsWave = now(); sayOn(newsman, pick(['Báo đây báo đây, tin mới nóng hổi!', 'Mua tờ báo đọc chơi con!', 'Báo sáng nay có tin hay lắm nè!'])); setTimeout(openNews, 500); return; }
   if (Math.abs(p.x - ALTAR.x) < 30 && p.y > ALTAR.y - 70 && p.y < ALTAR.y + 10) { goDo('xam', ALTAR.x + 34, ALTAR.y + 22); return; }
   if (Math.abs(p.x - TELLER.x + 10) < 45 && p.y > TELLER.y - 80 && p.y < TELLER.y + 10) { goDo('bai', TELLER.x - 52, TELLER.y + 26); return; }
+  if (blackoutOn && TABLES.some((tb) => Math.abs(p.x - tb.x) < 34 && p.y > tb.y - 60 && p.y < tb.y + 4) && !SEATS.some((s) => Math.hypot(p.x - s.x, p.y - s.y) < 16)) { openStories(); return; }
   if (watching() && p.x > MARQUEE.x0 && p.x < MARQUEE.x1 && p.y > MARQUEE.y0 && p.y < MARQUEE.y1) { openWatch(); return; }
   const GLOW = glowBox();
   if (p.x > GLOW.x0 && p.x < GLOW.x1 && p.y > GLOW.sign[1] - 4 && p.y < GLOW.y + 4 && !glowIn) { sayOn(me, pick(['Đi glow up cái nè!', 'Đổi vibe xíu cho slay!', 'Vô tiệm makeover cái đã!'])); goDo('glow', GLOW.x, GLOW.y + 10); return; }
@@ -784,6 +841,21 @@ $('chatf').addEventListener('submit', (e) => {
 
 // ---------- emoji reactions
 initWatch({ online: () => net.online, send: (op, id, pos) => net.yt(op, id, pos), myName: () => me.n, react: (k) => { if (!me.n) return; me.emo = k as EmoteKind; me.emoAt = now(); net.emo(k as EmoteKind); } }, (line) => sayOn(staff, line));
+// offline there is no server to keep the poll: keep it here
+let localPoll: import('../../shared/protocol').Poll | null = null;
+initFood({
+  online: () => net.online, roll: (seed, pool) => net.roll(seed, pool), myId: () => (net.online ? myId : 'me'), myName: () => me.n, isHost: () => isHost || !net.online, say: (line) => { sayOn(me, line); net.say(line); },
+  poll: (op, a) => {
+    if (net.online) { net.poll(op, a); return; }
+    if (op === 'new') localPoll = { id: String(Date.now()), q: a?.q ?? '', opts: a?.opts ?? [], votes: {}, names: {}, by: me.n, byId: 'me', open: true, at: Date.now() };
+    else if (localPoll && op === 'vote' && localPoll.open) { localPoll.votes.me = a?.i ?? 0; localPoll.names.me = me.n; for (const b of bots) if (b.n && Math.random() < 0.8) { localPoll.votes[b.n] = Math.floor(Math.random() * localPoll.opts.length); localPoll.names[b.n] = b.n; } }
+    else if (localPoll && op === 'close') localPoll.open = false;
+    onPoll(localPoll ? { ...localPoll, votes: { ...localPoll.votes } } : null);
+  },
+});
+void openFood;
+initStories({ news: () => feedApi<{ items: { title: string; link: string; paper: string }[] }>('/api/strange'), told: (st) => { const line = `Đang nghe ${st.teller.toLowerCase()} kể: "${st.title}" 🕯️`; sayOn(me, line); net.say(line); } });
+$('blkc').addEventListener('click', () => openStories());
 const emojiBar = $('emojis');
 for (const k of EMOJIS) {
   const b = document.createElement('button');
@@ -1396,7 +1468,7 @@ primeFootball(); setInterval(primeFootball, 30 * 60 * 1000);
 
 // test hook: #dev in the URL lets automated checks start a table game without clicking the canvas menu
 if (location.hash.includes('dev')) (window as unknown as { vh: unknown }).vh = {
-  startGame, pickDeck, view, openLottery, openNews, openFootball, openCalendar, openSchedule, vendorOn: () => !!vendor && vendor.x > 120 && vendor.x < 800,
+  blackout: () => forceBlackout(), startGame, pickDeck, view, openLottery, openNews, openFootball, openCalendar, openSchedule, vendorOn: () => !!vendor && vendor.x > 120 && vendor.x < 800,
   sit(id?: number) { // a given seat, or the first seat at a table with an NPC that nobody else is using
     const used = new Set(bots.flatMap((b) => [b.seat, b.goSeat]));
     const s = id !== undefined ? SEATS[id] : SEATS.find((x) => !used.has(x.id) && bots.some((b) => b.seat !== null && SEATS[b.seat].t === x.t)) ?? SEATS.find((x) => !used.has(x.id))!;

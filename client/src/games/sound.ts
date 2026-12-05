@@ -26,11 +26,11 @@ function pickVoice() {
 }
 if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.addEventListener?.('voiceschanged', pickVoice); }
 export const hasViVoice = () => { pickVoice(); return !!viVoice; };
-export function say(text: string) {
+export function say(text: string, o: { pitch?: number; rate?: number } = {}) {
   if (!('speechSynthesis' in window) || !viVoice) return false;
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text.replace(/\(\d+\)/g, ''));
-  u.voice = viVoice; u.lang = viVoice.lang; u.rate = 1.08; u.pitch = 1.25; u.volume = 1;
+  u.voice = viVoice; u.lang = viVoice.lang; u.rate = o.rate ?? 1.08; u.pitch = o.pitch ?? 1.25; u.volume = 1;
   speechSynthesis.speak(u);
   return true;
 }
