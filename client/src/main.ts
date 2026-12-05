@@ -1,4 +1,5 @@
 // VIAHE Online: game loop, world state, input and UI wiring.
+import { rr, FONT } from './draw/util';
 import { love, type LoveResult } from './games/love';
 import { initWatch, onYt, openWatch, floatReact, watching } from './watch';
 import { W, H, WALK, TABLES, SEATS, COUNTER, MENU, SHIRTS, CITIES } from './config';
@@ -489,6 +490,7 @@ function render(t: number) {
 
   if (tet) drawTetFront(ctx, frameDt, dk, t);
   drawBits(ctx, frameDt);
+  drawSpots(t, n);
   const shakeAge = n - (me.shakeAt ?? -1e9);
   if (shakeAge < 2300) drawShake(ctx, me.x, me.y - 60, shakeAge);
   if (reveal) {
@@ -607,6 +609,68 @@ cv.addEventListener('pointermove', (e) => {
 });
 cv.addEventListener('pointerup', (e) => { const d = drag; drag = null; if (d && !d.moved && e.pointerId === d.id) tap(e); });
 cv.addEventListener('pointercancel', () => { drag = null; });
+// ---------- what can be clicked: the same places tap() answers to, for hover outlines and hint glows
+interface Spot { x0: number; y0: number; x1: number; y1: number; label: string; kind: 'place' | 'person' }
+function hotspots(): Spot[] {
+  const r = (x0: number, y0: number, x1: number, y1: number, label: string, kind: Spot['kind'] = 'place'): Spot => ({ x0, y0, x1, y1, label, kind });
+  const out: Spot[] = [];
+  if (me.n && !me.arrive && !glowIn) { const hy = (isSitting(me) ? me.y - 10 : me.y) - 44; out.push(r(me.x - 20, hy - 20, me.x + 20, me.y + 6, 'Bạn: vẫy tay, cụng ly, chơi game…', 'person')); }
+  out.push(r(CAL.x - 16, CAL.y - 44, CAL.x + 16, CAL.y + 2, 'Lịch âm hôm nay'));
+  out.push(r(NOTEB.x - 24, NOTEB.y - 34, NOTEB.x + 24, NOTEB.y + 4, 'Bảng lời nhắn'));
+  for (const a of [...peers.values(), ...bots]) if (!a.hidden && a.n) { const top = (isSitting(a) ? a.y - 10 : a.y) - 62; out.push(r(a.x - 16, top, a.x + 16, a.y + 4, a.n, 'person')); }
+  if (currentSlot(new Date())?.id === 'acoustic') out.push(r(GUITAR.x - 24, GUITAR.y - 62, GUITAR.x + 24, GUITAR.y + 6, 'Nghe anh đàn'));
+  out.push(r(RADIO.x - 20, RADIO.y - 32, RADIO.x + 20, RADIO.y + 4, 'Đài radio'));
+  out.push(r(BOARD.x - 26, BOARD.y - 60, BOARD.x + 26, BOARD.y + 6, 'Lịch bóng đá'));
+  out.push(r(NEWS.x - 18, NEWS.y - 60, NEWS.x + 44, NEWS.y + 8, 'Mua báo'));
+  out.push(r(ALTAR.x - 30, ALTAR.y - 70, ALTAR.x + 30, ALTAR.y + 10, 'Xin xăm'));
+  out.push(r(TELLER.x - 55, TELLER.y - 80, TELLER.x + 35, TELLER.y + 10, 'Xem bói, tình duyên'));
+  if (watching()) out.push(r(MARQUEE.x0, MARQUEE.y0, MARQUEE.x1, MARQUEE.y1, 'Xem chung'));
+  { const G = glowBox(); out.push(r(G.x0, G.sign[1] - 4, G.x1, G.y + 4, 'Tiệm Glow Up: đổi diện mạo')); }
+  out.push(r(COUNTER.x - 20, COUNTER.y - 40, COUNTER.x + COUNTER.w + 20, COUNTER.y + COUNTER.h + 20, 'Gọi món'));
+  out.push(r(cat.x - 24, cat.y - 44, cat.x + 24, cat.y + 6, 'Mèo quán'));
+  TABLES.forEach((t, i) => out.push(r(t.x - 34, t.y - 40, t.x + 34, t.y + 4, `Bàn ${i + 1}`)));
+  if (vendor) out.push(r(vendor.x - 60, 360, vendor.x + 60, 460, 'Gánh hàng rong'));
+  return out;
+}
+let hover: Spot | null = null, hint: { s: Spot; at: number } | null = null, hintNext = 0;
+const inSpot = (s: Spot, x: number, y: number) => x >= s.x0 && x <= s.x1 && y >= s.y0 && y <= s.y1;
+cv.addEventListener('pointermove', (e) => {
+  if (e.pointerType !== 'mouse' || drag?.moved) return;
+  const p = toWorld(e);
+  hover = hotspots().find((s) => inSpot(s, p.x, p.y)) ?? null;
+  cv.style.cursor = hover ? 'pointer' : '';
+});
+cv.addEventListener('pointerleave', () => { hover = null; cv.style.cursor = ''; });
+// hover: a glowing outline and a name tag; every few seconds one place glows by itself as a hint
+function drawSpots(t: number, n: number) {
+  if (!hover && n > hintNext && me.n) {
+    const places = hotspots().filter((s) => s.kind === 'place' && !s.label.startsWith('Bàn'));
+    if (places.length) hint = { s: pick(places), at: n };
+    hintNext = n + 6500 + Math.random() * 4000;
+  }
+  const one = (s: Spot, k: number, tag: boolean) => {
+    const pad = 4, w = s.x1 - s.x0 + pad * 2, h = s.y1 - s.y0 + pad * 2;
+    ctx.save();
+    ctx.globalAlpha = k;
+    ctx.shadowColor = '#FFE27A'; ctx.shadowBlur = 12;
+    ctx.strokeStyle = '#FFE27A'; ctx.lineWidth = 2.2;
+    ctx.setLineDash([7, 5]); ctx.lineDashOffset = -t * 30;
+    rr(ctx, s.x0 - pad, s.y0 - pad, w, h, 10); ctx.stroke();
+    ctx.setLineDash([]); ctx.shadowBlur = 0;
+    if (tag) {
+      ctx.font = `700 11px ${FONT}`; const tw = ctx.measureText(s.label).width + 16, tx = Math.max(4, Math.min(W - tw - 4, (s.x0 + s.x1) / 2 - tw / 2)), ty = Math.max(4, s.y0 - pad - 24);
+      ctx.fillStyle = '#17140Fe6'; rr(ctx, tx, ty, tw, 19, 9); ctx.fill();
+      ctx.fillStyle = '#FFE27A'; ctx.textAlign = 'left'; ctx.fillText(s.label, tx + 8, ty + 13.5);
+    }
+    ctx.restore();
+  };
+  if (hover) one(hover, 0.75 + 0.25 * Math.sin(t * 6), true);
+  else if (hint) {
+    const age = n - hint.at;
+    if (age > 1800) hint = null;
+    else one(hint.s, Math.sin((age / 1800) * Math.PI), age > 300 && age < 1500);
+  }
+}
 function tap(e: PointerEvent) {
   if (!me.n || me.arrive) return;
   const p = toWorld(e);

@@ -97,3 +97,5 @@ Design doc: https://claude.ai/artifact/SxM6DWrdUUxeM6Qg3tco8X · Idea board: htt
 - `client/src/games/love.ts`: two people → con giáp relations, can-year ngũ hành, zodiac element, life path → % (deterministic). Only the % is said aloud to the room.
 - Lô tô: `{quit}` removes your card; "Nghỉ chơi lô tô" button; no sound while the dialog is closed. Radio has a "⚽ Tường thuật bóng đá" set (`sport`: VOV + football/sports tags); the football panel links to it.
 - `#npvol` slider: styles reset (global input padding made the track's end unreachable).
+- Watch-together player is one fixed `#ytstage` box (never moved in the DOM, moving an iframe reloads it): docked over `#ytdock` while the dialog is open, a draggable corner mini player (PiP) after closing the dialog or pressing "Thu nhỏ", hidden off-screen otherwise.
+- `hotspots()` in main.ts lists every tappable place/person (keep in step with `tap()`); mouse hover draws a dashed glowing outline + name tag, and every 6–10 s one place glows by itself as a hint.

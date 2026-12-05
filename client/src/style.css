@@ -591,7 +591,16 @@ button.ltcell{background:#FFFDF7;box-shadow:inset 0 0 0 1px #CDBFA6;cursor:point
 @media (max-width:520px){#cards.numwrap:has(.lovetop){grid-template-columns:1fr}}
 .watchdlg{max-width:760px}
 .ytnow{margin:6px 0;font-weight:700;min-height:1.2em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ytwrap{position:relative;aspect-ratio:16/9;background:#0E0B08;border-radius:12px;overflow:hidden;display:grid;place-items:center}
+.ytdock{aspect-ratio:16/9;border-radius:12px;background:#0E0B08}
+.ytwrap{position:fixed;z-index:10;background:#0E0B08;border-radius:12px;overflow:hidden;display:grid;place-items:center}
+.ytwrap[hidden]{display:grid!important;visibility:hidden;pointer-events:none;left:-9999px!important}
+.ytminibar{display:none}
+.ytwrap.mini{width:min(340px,70vw);aspect-ratio:16/9;box-shadow:0 12px 30px #0008;outline:2px solid #C46A2B;touch-action:none}
+.ytwrap.mini .ytminibar{display:flex;position:absolute;z-index:4;top:0;left:0;right:0;align-items:center;gap:4px;padding:4px 6px;background:linear-gradient(#000c,#0000);color:#E8DCC4;font:700 12px Quicksand,sans-serif;cursor:grab;opacity:0;transition:opacity .2s}
+.ytwrap.mini:hover .ytminibar,.ytwrap.mini.touch .ytminibar{opacity:1}
+.ytminibar span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ytminibar button{border:0;background:#17140Fcc;color:#E8DCC4;width:28px;height:28px;border-radius:50%;cursor:pointer;font-size:14px}
+.ytwrap.mini .ytmsg{font-size:12px}
 #ytbox,#ytbox iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 .ytmsg{position:relative;color:#E8DCC4;text-align:center;padding:0 20px;margin:0}
 .ytask{position:absolute;z-index:3;animation:beat 1s ease-in-out infinite}
@@ -605,3 +614,11 @@ button.ltcell{background:#FFFDF7;box-shadow:inset 0 0 0 1px #CDBFA6;cursor:point
 .dckick.ready{background:#2E8B57;border-color:#2E8B57;animation:beat .5s ease-in-out infinite}
 .dckick.hit{animation:pop .25s ease-out}
 .dchint{text-align:center}
+
+/* things you can press lift a little under the mouse */
+@media (hover:hover){
+  .btn,.itab,.ichip,.irow,.gp,.deck,.lstep{transition:transform .12s ease,box-shadow .12s ease,filter .12s}
+  .btn:hover:not(:disabled),.itab:hover,.ichip:hover,button.irow:hover,.lstep:hover{transform:translateY(-2px);box-shadow:0 4px 0 #17140F26;filter:brightness(1.04)}
+  .btn:active:not(:disabled){transform:translateY(0);box-shadow:none}
+  .deck:hover{transform:translateY(-4px) rotate(-1deg)}
+}

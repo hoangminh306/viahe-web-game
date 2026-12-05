@@ -126,15 +126,19 @@
   <div class="cam"><video id="pvideo" playsinline muted></video><div class="pnum" id="pnum"></div></div>
   <p id="pmsg" class="small"></p>
 </div></div>
+<div class="ytwrap" id="ytstage" hidden>
+  <div class="ytminibar" id="ytminibar"><span id="ytminititle">📺 Xem chung</span><button type="button" id="ytexpand" aria-label="Mở to">⤢</button><button type="button" id="ytminiclose" aria-label="Tắt khung nhỏ">✕</button></div>
+  <div id="ytbox"></div><p class="ytmsg" id="ytempty">Màn hình đang trống. Dán một link để mở phim, ca nhạc hay highlight bóng đá nha.</p><button class="btn pri ytask" type="button" id="ytask" hidden>▶ Bấm để xem cùng cả phòng</button><div class="ytreacts" id="ytreacts" aria-hidden="true"></div>
+</div>
 <div class="ov" id="watchov"><div class="dlg watchdlg">
   <button class="x" type="button" data-close aria-label="Đóng">×</button>
   <h2>📺 Hàng ghế xem chung</h2><p class="small">Dán link YouTube rồi bấm Chiếu: cả phòng xem cùng một khoảnh khắc. Ai bấm dừng, tua hay phát thì mọi người theo.</p>
   <form id="watchf" class="row wform"><input id="watchurl" inputmode="url" autocomplete="off" placeholder="Dán link YouTube (youtube.com/watch?v=… hoặc youtu.be/…)" aria-label="Link YouTube"><button class="btn pri" type="submit">Chiếu</button></form>
   <p class="ytnow" id="ytnow"></p>
-  <div class="ytwrap"><div id="ytbox"></div><p class="ytmsg" id="ytempty">Màn hình đang trống. Dán một link để mở phim, ca nhạc hay highlight bóng đá nha.</p><button class="btn pri ytask" type="button" id="ytask" hidden>▶ Bấm để xem cùng cả phòng</button><div class="ytreacts" id="ytreacts" aria-hidden="true"></div></div>
+  <div class="ytdock" id="ytdock"></div>
   <div class="row ytrow"><div id="ytemo" class="ytemo"><button type="button" data-k="haha" aria-label="Haha">😂</button><button type="button" data-k="heart" aria-label="Thương">❤️</button><button type="button" data-k="wow" aria-label="Wow">😮</button><button type="button" data-k="clap" aria-label="Vỗ tay">👏</button><button type="button" data-k="fire" aria-label="Cháy">🔥</button><button type="button" data-k="sad" aria-label="Buồn">😢</button></div>
-  <button class="btn" type="button" id="ytmute">🔊 Tắt tiếng máy tôi</button><button class="btn" type="button" id="ytstop" hidden>⏹ Tắt màn hình chung</button></div>
-  <p class="small">Đóng bảng này thì chỉ máy bạn tắt tiếng, cả phòng vẫn xem tiếp. Video phát từ YouTube, quyền phát do YouTube và chủ kênh quyết định.</p>
+  <button class="btn" type="button" id="ytpip">🗗 Thu nhỏ (PiP)</button><button class="btn" type="button" id="ytmute">🔊 Tắt tiếng máy tôi</button><button class="btn" type="button" id="ytstop" hidden>⏹ Tắt màn hình chung</button></div>
+  <p class="small">Đóng bảng này khi đang chiếu thì video thu nhỏ vào góc màn hình để bạn vừa xem vừa đi dạo quán; bấm ✕ trên khung nhỏ để tắt ở máy bạn, cả phòng vẫn xem tiếp. Video phát từ YouTube, quyền phát do YouTube và chủ kênh quyết định.</p>
 </div></div>
 <div class="ov game" id="gameov"><div class="dlg gamedlg">
   <button class="x" type="button" id="gameclose" aria-label="Đóng">×</button>

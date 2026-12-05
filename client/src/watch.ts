@@ -34,6 +34,23 @@ export function ytId(s: string): string | null {
 }
 const target = () => (st ? st.pos + (st.playing ? (Date.now() + off - st.at) / 1000 : 0) : 0);
 const isOpen = () => $('watchov').classList.contains('on');
+// the player lives in one fixed box that never moves in the page (moving an iframe reloads it): docked over
+// the dialog's placeholder, floating in a corner as a mini player (PiP), or hidden off screen
+let mini = false, miniPos: { x: number; y: number } | null = null, placeRaf = 0;
+const audible = () => isOpen() || mini;
+function place() {
+  const box = $('ytstage');
+  box.classList.toggle('mini', mini && !isOpen());
+  if (isOpen()) {
+    const r = $('ytdock').getBoundingClientRect();
+    box.hidden = false; Object.assign(box.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, right: '', bottom: '' });
+  } else if (mini && st) {
+    box.hidden = false;
+    Object.assign(box.style, { width: '', height: '', left: miniPos ? `${miniPos.x}px` : '', top: miniPos ? `${miniPos.y}px` : '', right: miniPos ? '' : '12px', bottom: miniPos ? '' : 'calc(150px + env(safe-area-inset-bottom))' });
+  } else box.hidden = true;
+  cancelAnimationFrame(placeRaf);
+  if (isOpen()) placeRaf = requestAnimationFrame(place); // follow the dialog while it scrolls or animates
+}
 
 function loadApi() {
   apiLoad ??= new Promise<void>((res, rej) => {
@@ -75,9 +92,9 @@ function apply() {
     if (Math.abs(player.getCurrentTime() - t) > 2) player.seekTo(t, true);
     if (st.playing) player.playVideo(); else player.pauseVideo();
   }
-  if (!isOpen()) player.mute(); else if (!userMuted) player.unMute();
+  if (!audible()) player.mute(); else if (!userMuted) player.unMute();
   // the browser may refuse to start a video nobody here clicked: offer one big button
-  if (st.playing) setTimeout(() => { if (player && st?.playing && player.getPlayerState() !== 1 && isOpen()) $('ytask').hidden = false; }, 1800);
+  if (st.playing) setTimeout(() => { if (player && st?.playing && player.getPlayerState() !== 1 && audible()) $('ytask').hidden = false; }, 1800);
 }
 let userMuted = false;
 function send(op: 'load' | 'play' | 'pause' | 'seek' | 'stop', pos?: number, id?: string) {
@@ -94,10 +111,11 @@ export function onYt(v: YtState | null, now: number, by?: string, op?: string) {
   off = now - Date.now();
   const was = st?.id;
   st = v;
-  bar();
+  if (!v) mini = false;
+  bar(); place();
   if (v && v.id !== was && by && by !== net.myName()) onNews?.(`${by} vừa mở một video trên màn hình chung, bấm 📺 Xem chung để coi cùng!`);
   if (op === 'stop' && by) onNews?.(`${by} đã tắt màn hình chung.`);
-  if (player) apply(); else if (v && isOpen()) void ensurePlayer().catch(failed);
+  if (player) apply(); else if (v && audible()) void ensurePlayer().catch(failed);
 }
 let onNews: ((line: string) => void) | null = null;
 function failed() { $('ytbox').innerHTML = '<p class="ytmsg">Không tải được YouTube. Kiểm tra mạng rồi mở lại nha.</p>'; }
@@ -105,15 +123,17 @@ function bar() {
   $('ytempty').hidden = !!st;
   $('ytstop').hidden = !st;
   $('ytnow').textContent = st ? `${st.playing ? '▶' : '⏸'} ${st.title || 'Video YouTube'} · ${st.by} mở` : '';
+  $('ytpip').hidden = !st;
+  $('ytminititle').textContent = st ? `📺 ${st.by} mở` : '📺 Xem chung';
 }
 export const watching = () => st;
 export function openWatch() {
   $('watchov').classList.add('on');
-  bar();
+  bar(); place();
   if (st) void ensurePlayer().then(apply, failed);
 }
 export function floatReact(k: string) {
-  if (!isOpen() || !isEmoji(k)) return;
+  if (!audible() || !isEmoji(k)) return;
   const e = document.createElement('span'); e.className = 'ytfloat'; e.textContent = EMOJI[k].g;
   e.style.left = `${10 + Math.random() * 80}%`;
   $('ytreacts').appendChild(e); setTimeout(() => e.remove(), 2600);
@@ -134,6 +154,30 @@ export function initWatch(n: WatchNet, news: (line: string) => void) {
   $('ytmute').addEventListener('click', () => { userMuted = !userMuted; if (player) { if (userMuted) player.mute(); else player.unMute(); } $('ytmute').textContent = userMuted ? '🔈 Bật tiếng' : '🔊 Tắt tiếng máy tôi'; });
   document.querySelectorAll<HTMLButtonElement>('#ytemo button').forEach((b) => b.addEventListener('click', () => { const k = b.dataset.k!; net.react(k); floatReact(k); }));
   // closing the screen only quiets it on this device; the room keeps watching
-  new MutationObserver(() => { if (!player) return; if (isOpen()) { if (!userMuted) player.unMute(); apply(); } else player.mute(); }).observe($('watchov'), { attributes: true, attributeFilter: ['class'] });
+  // closing the dialog while something plays drops it into the corner (PiP); ✕ there turns it off here
+  let wasOpen = false;
+  new MutationObserver(() => {
+    const o = isOpen();
+    if (wasOpen && !o && st) mini = true;
+    wasOpen = o;
+    place();
+    if (!player) return;
+    if (audible()) { if (!userMuted) player.unMute(); apply(); } else player.mute();
+  }).observe($('watchov'), { attributes: true, attributeFilter: ['class'] });
+  $('ytpip').addEventListener('click', () => { mini = true; $('watchov').classList.remove('on'); });
+  $('ytexpand').addEventListener('click', () => { mini = false; openWatch(); });
+  $('ytminiclose').addEventListener('click', () => { mini = false; place(); player?.mute(); });
+  addEventListener('resize', place);
+  // drag the mini player by its bar
+  const barEl = $('ytminibar'); let dragFrom: { x: number; y: number; bx: number; by: number } | null = null;
+  barEl.addEventListener('pointerdown', (e) => { if ((e.target as HTMLElement).tagName === 'BUTTON') return; const r = $('ytstage').getBoundingClientRect(); dragFrom = { x: e.clientX, y: e.clientY, bx: r.left, by: r.top }; barEl.setPointerCapture(e.pointerId); });
+  barEl.addEventListener('pointermove', (e) => {
+    if (!dragFrom) return;
+    const r = $('ytstage').getBoundingClientRect();
+    miniPos = { x: Math.max(0, Math.min(innerWidth - r.width, dragFrom.bx + e.clientX - dragFrom.x)), y: Math.max(0, Math.min(innerHeight - r.height, dragFrom.by + e.clientY - dragFrom.y)) };
+    place();
+  });
+  barEl.addEventListener('pointerup', () => { dragFrom = null; });
+  $('ytstage').addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') { $('ytstage').classList.add('touch'); setTimeout(() => $('ytstage').classList.remove('touch'), 3000); } });
   setInterval(() => { if (player && ready && st?.playing && isOpen() && player.getPlayerState() === 1 && Math.abs(player.getCurrentTime() - target()) > 2.5) { applying = Date.now(); player.seekTo(target(), true); } }, 5000);
 }
