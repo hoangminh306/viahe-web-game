@@ -6,7 +6,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Quicksand,syst
 button,input,select{font:inherit;color:inherit}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
-.bar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;padding:10px max(3vw,12px)}
+.topbar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;padding:10px max(3vw,12px)}
 .logo{font-weight:700;font-size:28px;letter-spacing:-.5px;color:var(--acc);line-height:1}
 .logo small{font-size:13px;color:var(--ink);opacity:.7;font-weight:600;margin-left:6px;letter-spacing:0}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
@@ -320,3 +320,43 @@ canvas.hockey{display:block;width:auto;height:min(62vh,480px);aspect-ratio:300/4
 .watch{grid-column:1/-1;display:flex;gap:6px;justify-content:center;align-items:center;margin-top:4px;flex-wrap:wrap}
 .wbtn{background:#2E5E3E;color:#fff;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;text-decoration:none}
 .wbtn:hover{background:#24492F}
+/* ---------- phones */
+.mnote,.emot{display:none}
+@media (max-width:759px){
+  .topbar{padding:8px 10px;gap:6px;flex-wrap:nowrap}
+  .logo{font-size:22px}.logo small{display:none}
+  .chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:6px}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{font-size:12px;padding:3px 9px}
+  .stage{padding:0}
+  canvas{aspect-ratio:auto;border-radius:0;touch-action:pan-y}
+  #hint{display:none}
+  .mnote{display:block;text-align:center;margin:6px 10px 0}
+  .ctl{margin-top:10px;padding:0 10px calc(96px + env(safe-area-inset-bottom))}
+  /* the chat bar sticks to the bottom of the screen */
+  .chatp{position:fixed;left:0;right:0;bottom:0;z-index:7;border-radius:16px 16px 0 0;padding:8px 10px calc(8px + env(safe-area-inset-bottom));box-shadow:0 -6px 20px #0003;display:grid;grid-template-columns:1fr auto auto;grid-template-areas:"chat chat chat" "mic emo emo";gap:6px}
+  .chatp .lbl{display:none}
+  .chatp #chatf{grid-area:chat;flex-wrap:nowrap}
+  .chatp>.row.mt{grid-area:mic;margin:0;display:contents}
+  .chatp .mic{grid-column:1;min-height:44px;justify-content:center}
+  .emot{display:block;grid-column:2/4;width:auto;min-width:56px;height:44px;border-radius:999px;border:1px solid var(--line);background:var(--bg);font-size:22px;cursor:pointer}
+  .chatp .emojis{display:none;position:absolute;left:10px;right:10px;bottom:calc(100% + 8px);background:var(--card);border:1px solid var(--line);border-radius:16px;padding:8px;box-shadow:0 8px 24px #0004;flex-wrap:wrap;justify-content:center}
+  body.emo-open .chatp .emojis{display:flex}
+  #nowplay{bottom:calc(112px + env(safe-area-inset-bottom));left:10px}
+  /* dialogs slide up from the bottom like sheets */
+  .ov{padding:0;place-items:end center}
+  .ov .dlg{width:100%;max-width:100%;max-height:88svh;border-radius:20px 20px 0 0;border-width:2px 0 0;padding:18px 14px calc(18px + env(safe-area-inset-bottom));animation:sheet .3s cubic-bezier(.2,.9,.3,1)}
+  .ov.light .dlg{margin-bottom:0}
+  .dlg h2{font-size:22px;padding-right:44px}
+  /* games: smaller cards and boards */
+  .tc{width:34px;height:50px}.tc b{font-size:14px}.tc i{font-size:13px}
+  .tlhand .tc{margin-left:-12px}
+  .qcard{font-size:17px;padding:14px 10px}
+  .qopt{font-size:14px;min-height:56px;padding:12px 8px}
+  .oqc{min-height:58px}.oqc.quan{width:52px}
+  .papers .paper{width:96px}
+}
+@keyframes sheet{from{transform:translateY(40%);opacity:.4}}
+@media (max-width:759px){.logo{flex:0 0 auto}.chips{flex:1 1 auto;min-width:0;justify-content:flex-end}}
+.chip{flex:0 0 auto}
+.isec{margin:14px 0 0;font-size:16px}.isec:first-child{margin-top:4px}

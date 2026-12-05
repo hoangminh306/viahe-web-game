@@ -14,7 +14,7 @@ import { QUE, drawQue, renderQueCard, drawCards, meaning, SUITS, RANKS, POSITION
 import { RpsPanel, resolveLocal, randomPick, PICK_MS } from './games/rps';
 import { drawHandBadge } from './draw/hands';
 import { ALTAR, TELLER, RADIO, NEWS, BOARD, drawAltar, drawTeller, drawShake, burst, drawBits, drawRadio, drawNewsStand, drawBoard } from './draw/spots';
-import { setApiBase, initRadio, onRadio, openRadio, openNews, openFootball, primeFootball, nextVN, playing as radioOn } from './street-info';
+import { setApiBase, initRadio, onRadio, openRadio, openNews, openFootball, primeFootball, nextVN, vnName, playing as radioOn } from './street-info';
 import { snapSelfie, renderPhoto, preloadSegmenter } from './games/photo';
 import { ensurePermission } from './permission';
 import { PushToTalk, play } from './voice';
@@ -36,9 +36,27 @@ const store = {
 const cv = $<HTMLCanvasElement>('cv');
 const ctx = cv.getContext('2d')!;
 const DPR = Math.min(2, window.devicePixelRatio || 1);
-cv.width = W * DPR; cv.height = H * DPR;
-ctx.scale(DPR, DPR);
-paintStreet(DPR);
+// On phones the scene is shown at full height and you drag sideways to see the whole street;
+// on wider screens the whole 960×540 world fits. k = CSS px per world unit, camX = left edge in world units.
+const view = { k: 1, camX: 0, mobile: false, freeUntil: 0 };
+const viewW = () => (view.mobile ? cv.clientWidth / view.k : W);
+function resize() {
+  view.mobile = window.innerWidth < 760;
+  document.body.classList.toggle('mobile', view.mobile);
+  const cssW = cv.clientWidth || W;
+  let cssH: number;
+  if (view.mobile) {
+    cssH = Math.round(Math.max(300, Math.min(560, window.innerHeight * 0.56, cssW * 1.5)));
+    cv.style.height = `${cssH}px`;
+    view.k = cssH / H;
+    if (cssW / view.k >= W) { view.k = cssW / W; cssH = Math.round(H * view.k); cv.style.height = `${cssH}px`; } // landscape tablets: fit width
+  } else { cv.style.height = ''; cssH = cssW * H / W; view.k = cssW / W; }
+  cv.width = Math.round(cssW * DPR); cv.height = Math.round(cssH * DPR);
+  view.camX = Math.max(0, Math.min(W - viewW(), view.camX));
+}
+resize();
+window.addEventListener('resize', resize);
+paintStreet(DPR * Math.max(1, view.k));
 document.fonts?.ready.then(() => paintStreet(DPR));
 
 // ---------- actors
@@ -348,6 +366,7 @@ function catStep(dt: number) {
 // ---------- render
 function render(t: number) {
   const w = weather(), dk = darkness(), n = now();
+  ctx.setTransform(DPR * view.k, 0, 0, DPR * view.k, -view.camX * DPR * view.k, 0);
   ctx.clearRect(0, 0, W, H);
   drawSky(ctx, dk, w.kind);
   if (trungthu()) drawMoon(ctx, dk);
@@ -388,7 +407,7 @@ function render(t: number) {
   ents.push({ y: ALTAR.y, f: () => drawAltar(ctx, t) });
   ents.push({ y: TELLER.y, f: () => drawTeller(ctx, t) });
   ents.push({ y: NEWS.y, f: () => drawNewsStand(ctx, t, (n - newsWave) / 1000 < 1 ? (n - newsWave) / 1000 : 0) });
-  ents.push({ y: BOARD.y, f: () => drawBoard(ctx, nextVN ? `VN – ${nextVN.home === 'Vietnam' ? nextVN.away : nextVN.home} ${new Date(nextVN.at).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })}` : 'Xem lịch tại đây') });
+  ents.push({ y: BOARD.y, f: () => drawBoard(ctx, nextVN ? `VN – ${vnName(nextVN.home === 'Vietnam' ? nextVN.away : nextVN.home)} ${new Date(nextVN.at).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })}` : 'Xem lịch tại đây') });
   ents.push({ y: COUNTER.y + 15, f: () => drawRadio(ctx, t, radioOn) });
   ents.push({ y: 350, f: () => drawTree(ctx) });
   ents.sort((a, b) => a.y - b.y).forEach((e) => e.f());
@@ -460,14 +479,48 @@ function chips() {
 let last = now(), acc = 0, frameDt = 0.016;
 function loop(t: number) {
   const dt = Math.min(0.05, (t - last) / 1000); last = t; frameDt = dt;
-  update(dt); render(t / 1000);
+  update(dt); follow(dt); render(t / 1000); scrollHint();
   acc += dt; if (acc > 5) { acc = 0; chips(); }
   requestAnimationFrame(loop);
 }
 
+// camera: follow me on phones unless the player just dragged the street
+function follow(dt: number) {
+  if (!view.mobile) { view.camX = 0; return; }
+  const vw = viewW(), maxX = W - vw;
+  if (now() > view.freeUntil || me.goSeat !== null || Math.hypot(me.tx - me.x, me.ty - me.y) > 4) {
+    const target = Math.max(0, Math.min(maxX, me.x - vw / 2));
+    view.camX += (target - view.camX) * Math.min(1, dt * 4);
+  }
+  view.camX = Math.max(0, Math.min(maxX, view.camX));
+}
+// a thin bar along the bottom showing which part of the street is on screen
+function scrollHint() {
+  if (!view.mobile) return;
+  const cssW = cv.clientWidth, cssH = cv.clientHeight, vw = viewW();
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const bw = cssW - 40, x0 = 20, y = cssH - 8;
+  ctx.fillStyle = 'rgba(232,220,196,.35)'; ctx.beginPath(); ctx.roundRect(x0, y, bw, 4, 2); ctx.fill();
+  ctx.fillStyle = 'rgba(232,220,196,.9)'; ctx.beginPath(); ctx.roundRect(x0 + (view.camX / W) * bw, y, (vw / W) * bw, 4, 2); ctx.fill();
+}
+
 // ---------- input on the canvas
-function toWorld(e: PointerEvent) { const r = cv.getBoundingClientRect(); return { x: ((e.clientX - r.left) / r.width) * W, y: ((e.clientY - r.top) / r.height) * H }; }
+function toWorld(e: PointerEvent) { const r = cv.getBoundingClientRect(); return { x: view.camX + (e.clientX - r.left) / view.k, y: (e.clientY - r.top) / view.k }; }
+// Phones: a drag pans the street, a short touch is a tap. Desktop: act on press, as before.
+let drag: { x: number; cam: number; moved: boolean; id: number } | null = null;
 cv.addEventListener('pointerdown', (e) => {
+  if (!view.mobile) return tap(e);
+  drag = { x: e.clientX, cam: view.camX, moved: false, id: e.pointerId };
+});
+cv.addEventListener('pointermove', (e) => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const dx = e.clientX - drag.x;
+  if (!drag.moved && Math.abs(dx) > 10) { drag.moved = true; try { cv.setPointerCapture(e.pointerId); } catch { /* fine */ } }
+  if (drag.moved) { view.camX = Math.max(0, Math.min(W - viewW(), drag.cam - dx / view.k)); view.freeUntil = now() + 6000; }
+});
+cv.addEventListener('pointerup', (e) => { const d = drag; drag = null; if (d && !d.moved && e.pointerId === d.id) tap(e); });
+cv.addEventListener('pointercancel', () => { drag = null; });
+function tap(e: PointerEvent) {
   if (!me.n || me.arrive) return;
   const p = toWorld(e);
   if (radial) {
@@ -502,7 +555,7 @@ cv.addEventListener('pointerdown', (e) => {
   if (best) { me.seat = null; me.goSeat = best.id; me.tx = best.x; me.ty = best.y; }
   else { me.seat = null; me.goSeat = null; walkTo(me, p.x, p.y); }
   pushMove(true);
-});
+}
 
 // ---------- dialogs
 const show = (id: string, on: boolean) => $(id).classList.toggle('on', on);
@@ -1016,10 +1069,17 @@ primeFootball(); setInterval(primeFootball, 30 * 60 * 1000);
 
 // test hook: #dev in the URL lets automated checks start a table game without clicking the canvas menu
 if (location.hash.includes('dev')) (window as unknown as { vh: unknown }).vh = {
-  startGame, pickDeck,
+  startGame, pickDeck, view,
   sit(id?: number) { // a given seat, or the first seat at a table with an NPC that nobody else is using
     const used = new Set(bots.flatMap((b) => [b.seat, b.goSeat]));
     const s = id !== undefined ? SEATS[id] : SEATS.find((x) => !used.has(x.id) && bots.some((b) => b.seat !== null && SEATS[b.seat].t === x.t)) ?? SEATS.find((x) => !used.has(x.id))!;
     me.seat = null; me.goSeat = s.id; me.tx = s.x; me.ty = s.y;
   },
 };
+
+// phones: the emoji row folds behind one button so the chat bar stays one line
+$('emot').addEventListener('click', () => {
+  const open = document.body.classList.toggle('emo-open');
+  $('emot').setAttribute('aria-expanded', String(open));
+});
+$('emojis').addEventListener('click', () => { if (view.mobile) { document.body.classList.remove('emo-open'); $('emot').setAttribute('aria-expanded', 'false'); } });

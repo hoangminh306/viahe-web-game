@@ -106,6 +106,13 @@ function toMatch(e: EEvent, league: string) {
     detail: e.status?.type?.shortDetail ?? e.status?.type?.detail ?? '',
   };
 }
+// Asian Cup 2027 group E, as published by AFC on 26/10/2026 (Vietnam time). Used only until ESPN lists them.
+const vnTime = (s: string) => Date.parse(`${s}:00+07:00`);
+const KNOWN_VN = [
+  { at: vnTime('2027-01-11T20:30'), home: 'Vietnam', away: 'UAE' },
+  { at: vnTime('2027-01-15T17:30'), home: 'Vietnam', away: 'Hàn Quốc' },
+  { at: vnTime('2027-01-20T20:30'), home: 'Vietnam', away: 'Yemen' },
+].map((m) => ({ ...m, league: 'Asian Cup 2027 · bảng E', hs: '', as: '', hl: '', al: '', state: 'pre', detail: '' }));
 const ymd = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, '');
 const LEAGUES: Record<string, { code: string; name: string }> = {
   epl: { code: 'eng.1', name: 'Ngoại hạng Anh' },
@@ -125,7 +132,11 @@ async function football(which: string) {
       const uniq = new Map(all.map((m) => [`${m.at}${m.home}`, m]));
       const sorted = [...uniq.values()].sort((a, b) => a.at - b.at);
       const now = Date.now();
-      return { title: 'Đội tuyển Việt Nam', matches: [...sorted.filter((m) => m.at < now).slice(-6), ...sorted.filter((m) => m.at >= now).slice(0, 8)] };
+      let upcoming = sorted.filter((m) => m.at >= now - 3 * 3600_000 && m.state !== 'post');
+      // ESPN often lists a team's next tournament late; fall back to fixtures already announced by AFC
+      if (!upcoming.length) upcoming = KNOWN_VN.filter((m) => m.at >= now - 3 * 3600_000);
+      const recent = sorted.filter((m) => m.state === 'post' || m.at < now - 3 * 3600_000).slice(-3).reverse();
+      return { title: 'Đội tuyển Việt Nam', upcoming, recent, matches: [...upcoming, ...recent] };
     }
     const L = LEAGUES[which]; if (!L) throw new Error('unknown league');
     const from = new Date(Date.now() - 2 * 86400_000), to = new Date(Date.now() + 8 * 86400_000);

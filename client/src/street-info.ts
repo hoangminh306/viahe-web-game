@@ -190,29 +190,36 @@ const WATCH: Record<string, { name: string; url: string }[]> = {
   laliga: [{ name: 'SCTV Online', url: 'https://sctvonline.vn' }],
   vn: [{ name: 'VTVgo', url: 'https://vtvgo.vn' }, { name: 'FPT Play', url: 'https://fptplay.vn' }],
 };
+// national team names in Vietnamese (clubs keep their own names)
+const VI: Record<string, string> = { Vietnam: 'Việt Nam', Thailand: 'Thái Lan', Indonesia: 'Indonesia', Malaysia: 'Malaysia', Singapore: 'Singapore', Philippines: 'Philippines', Cambodia: 'Campuchia', Laos: 'Lào', Myanmar: 'Myanmar', 'Timor-Leste': 'Timor-Leste', 'Kyrgyz Republic': 'Kyrgyzstan', 'Chinese Taipei': 'Đài Bắc Trung Hoa', 'South Korea': 'Hàn Quốc', Japan: 'Nhật Bản', China: 'Trung Quốc', 'China PR': 'Trung Quốc', 'Saudi Arabia': 'Ả Rập Xê Út', 'United Arab Emirates': 'UAE', Bangladesh: 'Bangladesh', 'Hong Kong': 'Hồng Kông', India: 'Ấn Độ', Iran: 'Iran', Iraq: 'Iraq', Qatar: 'Qatar', Australia: 'Úc', 'North Korea': 'Triều Tiên', Yemen: 'Yemen', Lebanon: 'Li-băng', Syria: 'Syria', Jordan: 'Jordan', Oman: 'Oman', Uzbekistan: 'Uzbekistan', Nepal: 'Nepal' };
+const vi = (n: string) => VI[n] ?? n;
 function crest(url: string | undefined, name: string) {
   const box = el('span', 'crest');
   const fallback = () => { box.textContent = name.replace(/[^A-Za-zÀ-ỹ ]/g, '').split(' ').filter(Boolean).map((w) => w[0]).join('').slice(0, 3).toUpperCase(); };
   if (url) { const im = el('img') as HTMLImageElement; im.alt = ''; im.loading = 'lazy'; im.referrerPolicy = 'no-referrer'; im.src = url; im.onerror = () => { im.remove(); fallback(); }; box.appendChild(im); } else fallback();
   return box;
 }
-export let nextVN: Match | null = null; // shown in chalk on the board
-export function primeFootball() { api<{ matches: Match[] }>('/api/football?l=vn').then((r) => { nextVN = r.matches.find((m) => m.state !== 'post') ?? null; }, () => {}); }
+export let nextVN: Match | null = null;
+export const vnName = (n: string) => vi(n); // shown in chalk on the board
+export function primeFootball() { api<{ matches: Match[]; upcoming?: Match[] }>('/api/football?l=vn').then((r) => { nextVN = r.upcoming?.[0] ?? null; }, () => {}); }
 export function openFootball() {
   const body = open('Lịch bóng đá', 'Giờ Việt Nam theo máy bạn. Dữ liệu từ ESPN, cập nhật mỗi 5 phút.');
   tabs(body, [['vn', 'Đội tuyển VN'], ['epl', 'Ngoại hạng Anh'], ['ucl', 'Cúp C1'], ['laliga', 'La Liga']], (k, list) => {
     loading(list);
-    api<{ title: string; matches: Match[] }>(`/api/football?l=${k}`).then(({ matches }) => {
+    api<{ title: string; matches: Match[]; upcoming?: Match[]; recent?: Match[] }>(`/api/football?l=${k}`).then(({ matches, upcoming, recent }) => {
       list.textContent = '';
       if (!matches.length) { list.appendChild(el('p', 'iload', 'Chưa có lịch thi đấu trong mấy ngày tới.')); return; }
       let day = '';
-      for (const m of matches) {
-        const d = new Date(m.at).toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit' });
+      const nUp = upcoming?.length ?? 0;
+      if (k === 'vn') list.appendChild(el('h3', 'isec', upcoming?.length ? 'Sắp đá' : 'Chưa có lịch trận tiếp theo'));
+      matches.forEach((m, i) => {
+        if (k === 'vn' && i === nUp && recent?.length) { list.appendChild(el('h3', 'isec', 'Kết quả gần đây')); day = ''; }
+        const d = new Date(m.at).toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: new Date(m.at).getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined });
         if (d !== day) { day = d; list.appendChild(el('h4', 'iday', d)); }
         const row = el('div', 'irow match' + (m.state === 'in' ? ' live' : ''));
         const mid = m.state === 'pre' ? hhmm(m.at) : `${m.hs} – ${m.as}`;
-        const h = el('span', 'tm'); h.append(crest(m.hl, m.home), el('span', '', m.home));
-        const a = el('span', 'tm r'); a.append(el('span', '', m.away), crest(m.al, m.away));
+        const h = el('span', 'tm'); h.append(crest(m.hl, m.home), el('span', '', k === 'vn' ? vi(m.home) : m.home));
+        const a = el('span', 'tm r'); a.append(el('span', '', k === 'vn' ? vi(m.away) : m.away), crest(m.al, m.away));
         row.append(h, el('b', 'sc', mid), a);
         row.appendChild(el('small', 'st', m.state === 'in' ? `Đang đá · ${m.detail}` : m.state === 'post' ? `Kết thúc${k === 'vn' ? ` · ${m.league}` : ''}` : (k === 'vn' ? m.league : '')));
         if (m.state !== 'post' && m.at - Date.now() < 3 * 86400_000) {
@@ -221,7 +228,7 @@ export function openFootball() {
           row.appendChild(w);
         }
         list.appendChild(row);
-      }
+      });
       list.appendChild(el('p', 'icredit', k === 'vn' ? 'Nơi phát trận của tuyển tùy từng giải, xem lại thông báo của nhà đài trước giờ đá. Chỉ dẫn tới nơi phát có bản quyền.' : 'Chỉ dẫn tới nơi phát có bản quyền tại Việt Nam, có thể cần tài khoản hoặc gói cước của nhà đài.'));
     }, (e) => failed(list, e));
   });

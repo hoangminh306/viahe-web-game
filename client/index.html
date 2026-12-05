@@ -9,20 +9,22 @@
 <link rel="stylesheet" href="/src/style.css">
 </head>
 <body>
-<header class="bar">
+<header class="topbar">
   <div class="logo">viahe<small>online</small></div>
   <div class="chips"><span class="chip" id="clock">--:--</span><span class="chip" id="wx">Thời tiết</span><span class="chip tet" id="tetc" hidden></span><span class="chip" id="ppl">Đang mở quán…</span></div>
 </header>
 <div class="stage">
   <canvas id="cv" aria-label="Quán cà phê vỉa hè VIAHE trên một con phố Việt Nam"></canvas>
   <p class="note" id="hint">Bấm vỉa hè để đi · bấm ghế để ngồi · bấm quầy để gọi món · <b>bấm vào nhân vật của bạn</b> để vẫy tay, cụng ly, oẳn tù tì, chụp hình · bàn thờ nhỏ để xin xăm · cô ngồi góc phải để bói bài.</p>
+  <p class="note mnote">Kéo ngang để xem cả phố · chạm để đi, ngồi, gọi món · <b>chạm vào nhân vật của bạn</b> để mở menu</p>
 </div>
 
 <section class="ctl">
-  <div class="panel">
+  <div class="panel chatp">
     <p class="lbl">Nói chuyện</p>
     <form class="row" id="chatf"><input id="msg" maxlength="80" placeholder="Nói gì đó với cả quán…" autocomplete="off"><button class="btn pri" type="submit">Gửi</button></form>
     <div class="row mt"><button class="mic" id="micb" type="button" aria-label="Giữ để nói"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span id="miclbl">Giữ để nói</span></button>
+    <button class="emot" id="emot" type="button" aria-label="Mở emoji" aria-expanded="false">😊</button>
     <div class="emojis" id="emojis" role="group" aria-label="Thả emoji"></div></div>
   </div>
   <div class="panel">
