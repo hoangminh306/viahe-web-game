@@ -38,7 +38,8 @@
       <select id="citysel" aria-label="Thành phố"></select>
       <button class="btn" type="button" id="locb">Dùng vị trí của tôi</button>
       <select id="decsel" aria-label="Trang trí"><option value="auto">Trang trí: tự động</option><option value="tet">Trang trí: Tết</option><option value="trungthu">Trang trí: Trung thu</option><option value="bongda">Mùa bóng đá</option><option value="none">Trang trí: thường</option></select>
-      <select id="bgsel" aria-label="Nền trang"><option value="kem">Nền: kem</option><option value="gach">Nền: gạch bông</option><option value="la">Nền: lá chuối</option><option value="dem">Nền: đêm Sài Gòn</option><option value="tet">Nền: Tết đỏ</option><option value="anh">Nền: ảnh của tôi…</option></select>
+      <select id="bgsel" aria-label="Nền trang"><option value="kem">Nền: kem</option><option value="gach">Nền: gạch bông</option><option value="la">Nền: lá chuối</option><option value="dem">Nền: đêm Sài Gòn</option><option value="tet">Nền: Tết đỏ</option><option value="anh" id="bganh" hidden>Nền: ảnh của tôi</option></select>
+      <button class="btn" type="button" id="bgup">🖼️ Ảnh nền của tôi…</button>
       <input type="file" id="bgfile" accept="image/*" hidden>
       <select id="wsel" aria-label="Thời tiết"><option value="auto">Thời tiết thật</option><option value="sun">Thử: Nắng</option><option value="cloud">Thử: Âm u</option><option value="rain">Thử: Mưa</option></select>
     </div>
@@ -53,7 +54,7 @@
 </div></div>
 <div class="ov" id="lookov"><div class="dlg reveal lookdlg">
   <button class="x" type="button" data-close aria-label="Đóng">×</button>
-  <h2>Tạo nhân vật</h2><p class="small">Chọn từng phần, nhân vật bên cạnh đổi theo.</p>
+  <h2 id="looktt">Tạo nhân vật</h2><p class="small" id="looksub">Chọn từng phần, nhân vật bên cạnh đổi theo.</p>
   <div class="lookwrap"><canvas id="lookcv" width="320" height="400" aria-label="Xem trước nhân vật"></canvas><div id="lookrows"></div></div>
   <div class="row mt"><button class="btn" type="button" id="lookrnd">🎲 Ngẫu nhiên</button><button class="btn pri" type="button" id="looksave">Xong</button></div>
 </div></div>

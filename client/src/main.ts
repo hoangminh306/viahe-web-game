@@ -20,7 +20,7 @@ import { openCalendar, openSchedule } from './cafe-day';
 import { ALTAR, TELLER, RADIO, NEWS, BOARD, drawAltar, drawTeller, drawShake, burst, drawBits, drawRadio, drawNewsStand, drawBoard } from './draw/spots';
 import { Cams, drawCamBubble } from './cam';
 import { actions, initNotes, openNotes, setNotes, noteCount, initBookings, openBookings, setBookings, heldNow, bookingsNow, catState, setCat } from './social';
-import { NOTEB, drawNoteBoard, drawHeld, drawCanopy, CANOPY } from './draw/spots';
+import { NOTEB, drawNoteBoard, drawHeld, drawCanopy, CANOPY, glowBox, drawGlowHouse } from './draw/spots';
 import { catNeed, catAct as catActLocal, catTick } from '../../shared/cat';
 import { initRooms, setRoomInfo, onKnock, renderPeople, token } from './rooms';
 import { setApiBase, initRadio, onRadio, openRadio, openNews, openFootball, openLottery, primeFootball, nextVN, vnName, playing as radioOn } from './street-info';
@@ -76,7 +76,7 @@ interface Actor {
   say: string; sayAt: number; emo: string; emoAt: number;
   kind: 'me' | 'npc' | 'player';
   lines?: string[]; next?: number; hidden?: boolean;
-  jumpAt?: number; shakeAt?: number; pending?: 'xam' | 'bai' | null; talkUntil?: number;
+  jumpAt?: number; shakeAt?: number; pending?: 'xam' | 'bai' | 'glow' | null; talkUntil?: number;
   arrive?: Arrival | null; riding?: boolean;
   f?: string; // look code
   cam?: boolean;
@@ -296,6 +296,7 @@ function update(dt: number) {
   const there = !riding && step(me, dt, 130);
   if (riding) { /* still arriving */ } else if (there && me.goSeat !== null) { me.seat = me.goSeat; me.goSeat = null; pushMove(true); } else pushMove();
   if (there && me.pending) { const k = me.pending; me.pending = null; arrived(k); }
+  if (glowIn && now() - glowIn > 600 && !$('lookov').classList.contains('on')) glowOut();
 
   const others = peers.size;
   bots.forEach((b, i) => {
@@ -407,6 +408,8 @@ function catStep(dt: number) {
   } else { cat.pose = 'lie'; }
 }
 
+let glowIn = 0, glowSaved = false; // inside the Glow Up shop since (ms)
+
 // ---------- render
 function render(t: number) {
   const w = weather(), dk = darkness(), n = now();
@@ -415,6 +418,7 @@ function render(t: number) {
   drawSky(ctx, dk, w.kind);
   if (trungthu()) drawMoon(ctx, dk);
   drawStreet(ctx);
+  drawGlowHouse(ctx, t, dk, glowIn > 0);
   if (trungthu()) drawTrungThuBack(ctx, t);
   if (bongda()) { drawFlags(ctx, t); drawTV(ctx, match, n); }
   const staffOut = staff.y > STAFF_DOOR.y - 30;
@@ -435,6 +439,7 @@ function render(t: number) {
   const people = [me, ...bots.filter((b) => !b.hidden), ...peers.values()].filter((p) => p.n);
   parked.forEach((pk) => ents.push({ y: pk.y, f: () => drawParked(ctx, pk) }));
   for (const p of people) {
+    if (p === me && glowIn) continue;
     if (p.arrive) { const a = p.arrive; ents.push({ y: p.riding ? a.by + 10 : p.y, f: () => { drawArrival(ctx, a, p.c, t, !!p.riding, faceOf(p)); if (!p.riding) drawPerson(ctx, { x: p.x, y: p.y, shirt: p.c, walking: true, face: faceOf(p) }, t); } }); continue; }
     const sit = isSitting(p);
     const emote = n - p.emoAt < 2200 ? p.emo : '';
@@ -472,6 +477,7 @@ function render(t: number) {
   else if (dk < 0.1) { ctx.fillStyle = 'rgba(255,200,120,.06)'; ctx.fillRect(0, 0, W, H); }
   if (dk > 0) { ctx.fillStyle = `rgba(12,14,30,${dk})`; ctx.fillRect(0, 0, W, H); }
   drawNightLights(ctx, dk, t);
+  if (dk > 0.15) drawGlowHouse(ctx, t, dk, glowIn > 0, true); // the neon stays bright at night
   if (rain.length) {
     ctx.strokeStyle = 'rgba(210,225,240,.55)'; ctx.lineWidth = 1.2; ctx.beginPath();
     rain.forEach((r) => { ctx.moveTo(r.x, r.y); ctx.lineTo(r.x + 3, r.y - 14); }); ctx.stroke();
@@ -490,6 +496,7 @@ function render(t: number) {
     }
   }
   for (const p of people) {
+    if (p === me && glowIn) continue;
     const head = (isSitting(p) ? p.y - 10 : p.y) - 64;
     if (isEmoji(p.emo)) drawEmoji(ctx, p.emo, p.x, head, n - p.emoAt);
     if ((p === me && ptt.recording) || (p.talkUntil ?? 0) > n) drawTalking(ctx, p.x + 22, head + 6, t);
@@ -619,6 +626,8 @@ function tap(e: PointerEvent) {
   if (p.x > NEWS.x - 18 && p.x < NEWS.x + 44 && p.y > NEWS.y - 60 && p.y < NEWS.y + 8) { newsWave = now(); sayOn(newsman, pick(['Báo đây báo đây, tin mới nóng hổi!', 'Mua tờ báo đọc chơi con!', 'Báo sáng nay có tin hay lắm nè!'])); setTimeout(openNews, 500); return; }
   if (Math.abs(p.x - ALTAR.x) < 30 && p.y > ALTAR.y - 70 && p.y < ALTAR.y + 10) { goDo('xam', ALTAR.x + 34, ALTAR.y + 22); return; }
   if (Math.abs(p.x - TELLER.x + 10) < 45 && p.y > TELLER.y - 80 && p.y < TELLER.y + 10) { goDo('bai', TELLER.x - 52, TELLER.y + 26); return; }
+  const GLOW = glowBox();
+  if (p.x > GLOW.x0 && p.x < GLOW.x1 && p.y > GLOW.sign[1] - 4 && p.y < GLOW.y + 4 && !glowIn) { sayOn(me, pick(['Đi glow up cái nè!', 'Đổi vibe xíu cho slay!', 'Vô tiệm makeover cái đã!'])); goDo('glow', GLOW.x, GLOW.y + 10); return; }
   if (lion && Math.abs(p.x - lion.x) < 70 && p.y > LION_Y - 90 && p.y < LION_Y + 10) {
     sayOn(me, 'Lì xì lấy hên nè!'); net.say('Lì xì lân lấy hên nè!');
     lion.bowAt = now(); burst(lion.x - 10, LION_Y - 70, 30);
@@ -852,7 +861,6 @@ function radialItems(sub = false): RItem[] {
   else if (me.seat !== null) it.push({ k: 'games', label: 'Trò chơi ›' });
   if (me.seat !== null) it.push({ k: 'photo', label: 'Chụp hình' });
   if (me.dr !== null) it.push({ k: 'bill', label: 'Tính tiền' });
-  it.push({ k: 'look', label: 'Đổi diện mạo' });
   return it;
 }
 // The menu is a column of pills next to my character (left side when near the right edge).
@@ -940,10 +948,11 @@ function startGame(kind: GameKind) {
 }
 
 // ---------- walking somewhere to do something
-function goDo(kind: 'xam' | 'bai', x: number, y: number) {
+function goDo(kind: 'xam' | 'bai' | 'glow', x: number, y: number) {
   me.seat = null; me.goSeat = null; walkTo(me, x, y); me.pending = kind; pushMove(true);
 }
-function arrived(kind: 'xam' | 'bai') {
+function arrived(kind: 'xam' | 'bai' | 'glow') {
+  if (kind === 'glow') { glowIn = now(); glowSaved = false; setTimeout(() => { if (glowIn) openLook(); }, 450); return; }
   if (kind === 'xam') {
     const q = todaysQue();
     if (q) { sayOn(me, `Hôm nay xin được quẻ số ${q.no} rồi`); showQue(q); return; }
@@ -1180,6 +1189,10 @@ function openLook(initial?: Face) {
     }
     rows.appendChild(row);
   }
+  $('looktt').textContent = glowIn ? 'Tiệm Glow Up ✨' : 'Tạo nhân vật';
+  $('looksub').textContent = glowIn ? 'Ngồi xuống ghế, đổi vibe cho slay nha. Bên cạnh là bạn trong gương đó!' : 'Chọn từng phần, nhân vật bên cạnh đổi theo.';
+  $('looksave').textContent = glowIn ? 'Chốt vibe này 💅' : 'Xong';
+  $('lookrnd').textContent = glowIn ? '🎲 Random một vibe' : '🎲 Ngẫu nhiên';
   replay('lookov');
   cancelAnimationFrame(lookAnim);
   const cvp = $<HTMLCanvasElement>('lookcv'), g = cvp.getContext('2d')!;
@@ -1205,8 +1218,18 @@ $('looksave').addEventListener('click', () => {
   me.f = faceCode(draft); store.set('vh_face', me.f);
   if (me.n) net.look(me.f, me.c);
   $('lookov').classList.remove('on');
-  sayOn(me, 'Nhìn mới chưa nè!');
+  if (glowIn) { glowSaved = true; glowOut(); } else sayOn(me, 'Nhìn mới chưa nè!');
 });
+// walking out of the Glow Up shop: sparkles if the look changed
+function glowOut() {
+  if (!glowIn) return;
+  glowIn = 0; me.y = glowBox().y + 16; pushMove(true);
+  if (glowSaved) {
+    burst(me.x, me.y - 50, 46);
+    const l = pick(['Glow up thành công! ✨', 'Đổi vibe xong, slay chưa nè!', 'Lên đồ mới, ai nhìn cũng mê!', 'Main character là tui đây!']);
+    sayOn(me, l); net.say(l);
+  } else sayOn(me, pick(['Thôi để bữa khác glow up…', 'Vibe cũ vẫn ổn áp mà!']));
+}
 
 // ---------- hello dialog
 const sw = $('sw');
@@ -1296,27 +1319,27 @@ initRooms({
 // ---------- page background: a few presets, or the player's own picture (kept only in this browser)
 const bgsel = $<HTMLSelectElement>('bgsel'), bgfile = $<HTMLInputElement>('bgfile');
 function applyBg(k: string) {
+  const img = store.get('vh_bgimg');
+  if (k === 'anh' && !img) k = 'kem';
   document.body.dataset.bg = k;
-  const img = k === 'anh' ? store.get('vh_bgimg') : null;
-  document.body.style.backgroundImage = img ? `linear-gradient(rgba(23,20,15,.15),rgba(23,20,15,.15)),url("${img}")` : '';
+  document.body.style.backgroundImage = k === 'anh' && img ? `linear-gradient(rgba(23,20,15,.12),rgba(23,20,15,.12)),url("${img}")` : '';
+  ($('bganh') as HTMLOptionElement).hidden = !img;
   bgsel.value = k;
 }
 applyBg(store.get('vh_bg') ?? 'kem');
-bgsel.addEventListener('change', () => {
-  if (bgsel.value === 'anh' && !store.get('vh_bgimg')) { bgfile.click(); return; }
-  store.set('vh_bg', bgsel.value); applyBg(bgsel.value);
-});
-bgsel.addEventListener('click', () => { if (bgsel.value === 'anh') bgfile.click(); });
+bgsel.addEventListener('change', () => { store.set('vh_bg', bgsel.value); applyBg(bgsel.value); });
+$('bgup').addEventListener('click', () => bgfile.click());
 bgfile.addEventListener('change', async () => {
   const f = bgfile.files?.[0]; bgfile.value = '';
-  if (!f) { applyBg(store.get('vh_bg') ?? 'kem'); return; }
+  if (!f) return;
   // shrink to at most 1600px wide so it fits in the browser's storage
   const bmp = await createImageBitmap(f).catch(() => null);
   if (!bmp) { sayOn(staff, 'Ảnh này không mở được, thử ảnh khác nha!'); return; }
   const k = Math.min(1, 1600 / bmp.width), c = document.createElement('canvas');
   c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
   c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
-  const url = c.toDataURL('image/jpeg', 0.8);
+  let url = c.toDataURL('image/jpeg', 0.8);
+  if (url.length > 2_500_000) url = c.toDataURL('image/jpeg', 0.55);
   try { localStorage.setItem('vh_bgimg', url); } catch { sayOn(staff, 'Ảnh hơi nặng, chọn ảnh nhỏ hơn nha!'); return; }
   store.set('vh_bg', 'anh'); applyBg('anh'); sayOn(staff, 'Nền mới đẹp ghê!');
 });

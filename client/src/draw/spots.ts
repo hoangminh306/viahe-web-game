@@ -1,6 +1,6 @@
 // Interactive spots on the sidewalk: the xin xăm altar and the fortune teller, plus confetti and the shaking ống xăm.
-import { type Ctx, rr, circle, shadow, rand } from './util';
-import { art } from './art';
+import { type Ctx, rr, circle, shadow, rand, FONT } from './util';
+import { art, hasArt } from './art';
 import { drawPerson, faceFor } from './people';
 
 export const ALTAR = { x: 282, y: 300 }; // xin xăm
@@ -232,5 +232,49 @@ export function drawCanopy(ctx: Ctx, t: number, k: number) {
   // drips off the edge
   ctx.fillStyle = 'rgba(200,225,255,.8)';
   for (let i = 0; i < 10; i++) { const dx = x0 + ((i * 41) % (x1 - x0 || 1)), dy = bot + 10 + ((t * 120 + i * 33) % 60); ctx.fillRect(dx, dy, 1.2, 4); }
+  ctx.restore();
+}
+
+// ---------- "Tiệm Glow Up": the orange house next to the café is the makeover shop.
+// Neon sign on its blank board, shutter half up with a lit mirror inside. Walk in to change your look.
+// Painted street: the orange house (x 272–412). Code-drawn street: the cream shutter house (x 339–436).
+interface GlowBox { x: number; y: number; x0: number; x1: number; sign: [number, number, number, number]; room: [number, number, number, number] }
+const GLOW_ART: GlowBox = { x: 342, y: 300, x0: 272, x1: 412, sign: [274, 95, 138, 40], room: [278, 232, 128, 68] };
+const GLOW_CODE: GlowBox = { x: 388, y: 292, x0: 339, x1: 436, sign: [341, 180, 94, 30], room: [345, 226, 86, 54] };
+export const glowBox = () => (hasArt('street') ? GLOW_ART : GLOW_CODE);
+export function drawGlowHouse(ctx: Ctx, t: number, dark: number, busy: boolean, signOnly = false) {
+  const G = glowBox(), [sx, sy, sw, sh] = G.sign, [rx, ry, rw, rh] = G.room, cx = sx + sw / 2;
+  const flick = Math.sin(t * 9) > 0.96 ? 0.55 : 1, big = sh / 40;
+  ctx.save();
+  ctx.fillStyle = '#24152B'; rr(ctx, sx, sy, sw, sh, 6); ctx.fill();
+  ctx.strokeStyle = '#3A2244'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.textAlign = 'center';
+  ctx.shadowColor = '#FF4FB0'; ctx.shadowBlur = 10 + dark * 10;
+  ctx.globalAlpha = flick; ctx.fillStyle = '#FFB3DE'; ctx.font = `800 ${Math.round(19 * big)}px ${FONT}`; ctx.fillText('GLOW UP', cx, sy + 22 * big);
+  ctx.globalAlpha = 1; ctx.shadowColor = '#4FE3FF'; ctx.fillStyle = '#B8F4FF'; ctx.font = `700 ${Math.max(7, Math.round(9 * big))}px ${FONT}`; ctx.fillText('✦ tiệm đổi vibe ✦', cx, sy + 35 * big);
+  ctx.shadowBlur = 0;
+  if (signOnly) { ctx.restore(); return; }
+  // shutter rolled half up, lit room with a ring-light mirror
+  const g = ctx.createLinearGradient(0, ry, 0, ry + rh);
+  g.addColorStop(0, busy ? '#7A2E86' : '#4A2456'); g.addColorStop(1, '#2A1531');
+  ctx.fillStyle = g; ctx.fillRect(rx, ry, rw, rh);
+  ctx.fillStyle = '#B0542A'; ctx.fillRect(rx - 2, ry - 6, rw + 4, 7); ctx.fillStyle = '#7A3A1C'; ctx.fillRect(rx - 2, ry, rw + 4, 2);
+  const mx = rx + rw / 2, my = ry + rh * 0.47, k = rh / 68;
+  ctx.fillStyle = '#CFD8E6'; ctx.beginPath(); ctx.ellipse(mx, my, 13 * k, 18 * k, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = busy ? '#F6E7FF' : '#9FB2C8'; ctx.beginPath(); ctx.ellipse(mx, my, 10 * k, 15 * k, 0, 0, Math.PI * 2); ctx.fill();
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    ctx.fillStyle = (Math.floor(t * 4) + i) % 3 === 0 ? '#FFF6C9' : '#FFD86B';
+    ctx.beginPath(); ctx.arc(mx + Math.cos(a) * 16 * k, my + Math.sin(a) * 21 * k, 1.6, 0, Math.PI * 2); ctx.fill();
+  }
+  // a little chair and a plant inside
+  const fy = ry + rh;
+  ctx.fillStyle = '#FF7FC4'; rr(ctx, rx + 22 * k, fy - 18 * k, 18 * k, 6 * k, 2); ctx.fill(); ctx.fillRect(rx + 24 * k, fy - 12 * k, 3, 10 * k); ctx.fillRect(rx + 35 * k, fy - 12 * k, 3, 10 * k);
+  ctx.fillStyle = '#2E5E3E'; ctx.beginPath(); ctx.ellipse(rx + rw - 18 * k, fy - 16 * k, 7 * k, 9 * k, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#C46A2B'; ctx.fillRect(rx + rw - 23 * k, fy - 10 * k, 10 * k, 9 * k);
+  if (busy) for (let i = 0; i < 6; i++) {
+    const q = (t * 0.6 + i / 6) % 1;
+    ctx.globalAlpha = 1 - q; ctx.fillStyle = i % 2 ? '#FFB3DE' : '#B8F4FF';
+    ctx.font = `700 ${8 + i}px ${FONT}`; ctx.fillText('✦', rx + 22 + i * (rw - 44) / 5, fy - 4 - q * 60);
+  }
   ctx.restore();
 }

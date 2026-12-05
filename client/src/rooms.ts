@@ -50,14 +50,23 @@ async function openMap() {
   if (!map) {
     $('mapbox').textContent = '';
     map = L.map('mapbox', { zoomControl: true, attributionControl: true }).setView([16.0, 106.5], 5);
-    const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 12, attribution: '&copy; OpenStreetMap' }).addTo(map);
-    // if OpenStreetMap's tiles are refused, switch to CARTO's (same OSM data)
-    let errs = 0;
-    osm.on('tileerror', () => {
-      if (++errs !== 4 || !map || !L) return;
-      map.removeLayer(osm);
-      L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png', { maxZoom: 12, subdomains: 'abcd', attribution: '&copy; OpenStreetMap &copy; CARTO' }).addTo(map);
-    });
+    // free tile servers that need no key, tried in order; only switch when one loads nothing at all
+    const SOURCES = [
+      { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attribution: '&copy; OpenStreetMap' },
+      { url: 'https://tile.openstreetmap.de/{z}/{x}/{y}.png', attribution: '&copy; OpenStreetMap (DE)' },
+      { url: 'https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png', attribution: '&copy; OpenStreetMap France', subdomains: 'abc' },
+    ];
+    let i = 0;
+    const useSource = () => {
+      const src = SOURCES[i]; let ok = 0, bad = 0;
+      const tl = L!.tileLayer(src.url, { maxZoom: 12, attribution: src.attribution, subdomains: src.subdomains ?? 'abc' }).addTo(map!);
+      tl.on('tileload', () => { ok++; });
+      tl.on('tileerror', () => {
+        if (++bad < 6 || ok > 0 || i >= SOURCES.length - 1) return;
+        map!.removeLayer(tl); i++; useSource();
+      });
+    };
+    useSource();
     layer = L.layerGroup().addTo(map);
   }
   setTimeout(() => map?.invalidateSize(), 60);

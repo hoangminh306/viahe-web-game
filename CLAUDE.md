@@ -83,3 +83,10 @@ Design doc: https://claude.ai/artifact/SxM6DWrdUUxeM6Qg3tco8X · Idea board: htt
 - Text from other players goes on the canvas only (no innerHTML).
 - Keep the world in 960×540 units; anything new is placed in those coordinates.
 - Run `npm run typecheck` and `npm run build` before committing.
+
+## Glow Up, lô tô sound, chess look (Dec 2026)
+- `draw/spots.ts` `glowBox()/drawGlowHouse()`: the orange house left of the café is "Tiệm Glow Up" (GenZ makeover shop). Tap it → walk in (`goDo('glow')`), player hidden while `glowIn`, `openLook()` with GenZ labels; save or close → `glowOut()` (sparkles + line). The radial "Đổi diện mạo" item is gone; the hello dialog keeps `#lookb`. Separate coords for the painted street and the code-drawn fallback. Neon sign is redrawn after the night overlay.
+- `games/sound.ts`: WebAudio drum/bell + `speechSynthesis` vi-VN voice (only if the device has one). Lô tô uses it per called number; mute stored as `vh_loto_mute`.
+- Chess pieces are our own SVG shapes in `games/views/chesspieces.ts`; board has a wooden frame, a–h/1–8, last-move squares, a pulsing check square and player bars with captured pieces and material lead.
+- Background photo: separate `#bgup` button; the "ảnh của tôi" option is hidden until a photo exists.
+- Map tiles: OSM → OSM.de → OSM.fr, no keys (CARTO removed).
