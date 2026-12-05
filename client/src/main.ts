@@ -13,6 +13,10 @@ import { isTet, countdownText, drawTetBack, drawTetFront, newLion, updateLion, d
 import { QUE, drawQue, renderQueCard, drawCards, meaning, SUITS, RANKS, POSITIONS, drawTarot, TAROT_POS, numerology, NUM_LABEL, NUM_MEAN, YEAR_MEAN, type Numbers } from './games/fortune';
 import { RpsPanel, resolveLocal, randomPick, PICK_MS } from './games/rps';
 import { drawHandBadge } from './draw/hands';
+import { CAL, GUITAR, drawCalendar, drawGuitarist } from './draw/spots';
+import { toLunar } from './lunar';
+import { currentSlot, nextSlot, strum } from './schedule';
+import { openCalendar, openSchedule } from './cafe-day';
 import { ALTAR, TELLER, RADIO, NEWS, BOARD, drawAltar, drawTeller, drawShake, burst, drawBits, drawRadio, drawNewsStand, drawBoard } from './draw/spots';
 import { Cams, drawCamBubble } from './cam';
 import { initRooms, setRoomInfo, onKnock, renderPeople, token } from './rooms';
@@ -122,6 +126,8 @@ const trungthu = () => decor === 'trungthu' || (decor === 'auto' && isTrungThuSe
 const bongda = () => decor === 'bongda';
 const teller = { x: TELLER.x, y: TELLER.y, say: '', sayAt: -1e9, n: 'Cô Sáu' };
 const newsman = { x: NEWS.x, y: NEWS.y, say: '', sayAt: -1e9, n: 'Chú Ba báo' };
+const guitarist = { x: GUITAR.x, y: GUITAR.y, say: '', sayAt: -1e9, n: 'Anh Tư' };
+let strumAt = -1e9, lastSlot = '';
 let newsWave = -1e9;
 let lion: Lion | null = null, nextLion = 8;
 let bikes: Bike[] = [];
@@ -321,7 +327,7 @@ function update(dt: number) {
   // traffic
   nextBike -= dt;
   if (nextBike <= 0) {
-    nextBike = rand(1.2, 4);
+    nextBike = rand(1.2, 4) / (currentSlot(new Date())?.traffic ?? 1);
     const dir = Math.random() < 0.5 ? 1 : -1;
     bikes.push({ x: dir > 0 ? -40 : W + 40, y: dir > 0 ? 482 : 524, dir, v: rand(140, 230), body: pick(['#B23A48', '#3B6EA8', '#E8DCC4', '#2E5E3E', '#222', '#E9C46A']), helmet: pick(['#C8342C', '#F2C230', '#3B6EA8', '#FFFFFF', '#2E8B57']), pillion: Math.random() < 0.35 });
   }
@@ -333,13 +339,15 @@ function update(dt: number) {
   if (!vendor && nextVendor <= 0) {
     const tet = isTet(decor);
     const pool = VENDORS.filter((v) => !v.tetOnly || tet);
-    const def = tet && Math.random() < 0.4 ? VENDORS.find((v) => v.tetOnly)! : pick(pool);
+    const slot = currentSlot(new Date());
+    const fav = slot?.vendors ? pool.filter((v) => slot.vendors!.includes(v.kind)) : [];
+    const def = tet && Math.random() < 0.4 ? VENDORS.find((v) => v.tetOnly)! : fav.length && Math.random() < 0.7 ? pick(fav) : pick(pool);
     vendor = { def, x: W + 80, y: 444, say: '', sayAt: -1e9, lastCall: -1e9 };
   }
   if (vendor) {
     vendor.x -= vendor.def.speed * dt;
     if (now() - vendor.lastCall > 7500 && vendor.x > 120 && vendor.x < W - 40) { vendor.lastCall = now(); sayOn(vendor, vendor.def.call); }
-    if (vendor.x < -120) { vendor = null; nextVendor = rand(30, 60); }
+    if (vendor.x < -120) { vendor = null; nextVendor = currentSlot(new Date())?.vendors ? rand(14, 28) : rand(30, 60); }
   }
 
   // múa lân during Tết
@@ -437,6 +445,8 @@ function render(t: number) {
   ents.push({ y: NEWS.y, f: () => drawNewsStand(ctx, t, (n - newsWave) / 1000 < 1 ? (n - newsWave) / 1000 : 0) });
   ents.push({ y: BOARD.y, f: () => drawBoard(ctx, nextVN ? `VN – ${vnName(nextVN.home === 'Vietnam' ? nextVN.away : nextVN.home)} ${new Date(nextVN.at).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })}` : 'Xem lịch tại đây') });
   ents.push({ y: COUNTER.y + 15, f: () => drawRadio(ctx, t, radioOn) });
+  { const d = new Date(), l = toLunar(d.getDate(), d.getMonth() + 1, d.getFullYear()); ents.push({ y: CAL.y - 40, f: () => drawCalendar(ctx, d.getDate(), d.getMonth() + 1, `${l.day}/${l.month} âm`) }); }
+  if (currentSlot(new Date())?.id === 'acoustic') ents.push({ y: GUITAR.y, f: () => drawGuitarist(ctx, t, n - strumAt < 5200) });
   ents.push({ y: 350, f: () => drawTree(ctx) });
   ents.sort((a, b) => a.y - b.y).forEach((e) => e.f());
 
@@ -483,6 +493,7 @@ function render(t: number) {
   drawBubble(ctx, cat.x + 14, cat.y - 34, cat.say, n - cat.sayAt);
   drawBubble(ctx, teller.x, teller.y - 90, teller.say, n - teller.sayAt);
   drawBubble(ctx, newsman.x, newsman.y - 62, newsman.say, n - newsman.sayAt);
+  drawBubble(ctx, guitarist.x, guitarist.y - 66, guitarist.say, n - guitarist.sayAt);
   if (lion) drawBubble(ctx, lion.x - 10, LION_Y - 120, lion.say, n - lion.sayAt);
   if (parade) drawBubble(ctx, parade.x - 90, 340, parade.say, n - parade.sayAt);
   drawRadial();
@@ -496,7 +507,14 @@ function render(t: number) {
 
 function chips() {
   const d = new Date(), w = weather();
-  $('clock').textContent = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const lu = toLunar(d.getDate(), d.getMonth() + 1, d.getFullYear());
+  $('clock').textContent = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} · ${lu.day}/${lu.month} âm`;
+  const sl = currentSlot(d), nx = nextSlot(d), ev = $('evc');
+  ev.hidden = false;
+  ev.textContent = sl ? `${sl.icon} ${sl.name}` : nx ? `Sắp tới ${nx.from}:00 ${nx.icon} ${nx.name}` : '🌙 Hết sự kiện hôm nay';
+  ev.classList.toggle('live', !!sl);
+  if (sl && sl.id !== lastSlot && me.n) sayOn(staff, `${sl.icon} Tới giờ ${sl.name.toLowerCase()} rồi!`);
+  lastSlot = sl?.id ?? '';
   const sky = skyLabel(override !== 'auto' ? { ...w, code: undefined } : w, darkness() > 0.3);
   $('wx').textContent = `${w.city} · ${sky} · ${w.tempC}°C${override !== 'auto' ? ' (thử)' : !isHost && roomW ? ' · theo chủ phòng' : ''}`;
   const tc = $('tetc'), cd = countdownText();
@@ -563,6 +581,11 @@ function tap(e: PointerEvent) {
   }
   const headY = (isSitting(me) ? me.y - 10 : me.y) - 44;
   if (Math.abs(p.x - me.x) < 20 && p.y > headY - 20 && p.y < me.y + 6) { radial = { at: now(), items: radialItems() }; if (me.seat !== null) preloadSegmenter(); return; }
+  if (Math.abs(p.x - CAL.x) < 16 && p.y > CAL.y - 44 && p.y < CAL.y + 2) { openCalendar(); return; }
+  if (currentSlot(new Date())?.id === 'acoustic' && Math.abs(p.x - GUITAR.x) < 24 && p.y > GUITAR.y - 62 && p.y < GUITAR.y + 6) {
+    if (now() - strumAt > 5200) { strumAt = now(); strum(); sayOn(guitarist, pick(['Bài này anh mới viết hôm qua nè!', 'Nghe chill hông em?', 'Tặng cả quán một đoạn nha!'])); }
+    return;
+  }
   if (Math.abs(p.x - RADIO.x) < 20 && p.y > RADIO.y - 32 && p.y < RADIO.y + 4) { sayOn(staff, 'Muốn nghe đài nào, chọn đi nè!'); openRadio(); return; }
   if (Math.abs(p.x - BOARD.x) < 26 && p.y > BOARD.y - 60 && p.y < BOARD.y + 6) { openFootball(); return; }
   if (p.x > NEWS.x - 18 && p.x < NEWS.x + 44 && p.y > NEWS.y - 60 && p.y < NEWS.y + 8) { newsWave = now(); sayOn(newsman, pick(['Báo đây báo đây, tin mới nóng hổi!', 'Mua tờ báo đọc chơi con!', 'Báo sáng nay có tin hay lắm nè!'])); setTimeout(openNews, 500); return; }
@@ -859,6 +882,7 @@ const gctx = {
 const overlay = new GameOverlay(gctx, (s: BaseState) => {
   const title = GAME_TITLE[s.kind];
   if (!s.winner) { sayOn(staff, `${title}: hòa!`); return; }
+  if (currentSlot(new Date())?.id === 'co' && (s.kind === 'cotuong' || s.kind === 'covua')) for (const b of bots) { b.emo = 'cheers'; b.emoAt = now(); }
   const a = s.winner === 'staff' ? null : actorOf(s.winner);
   if (a) { a.jumpAt = now(); burst(a.x, a.y - 60); sayOn(a, 'Yeah! Thắng rồi!'); }
   sayOn(staff, `${gctx.nameOf(s.winner).replace(' (bạn)', '')} thắng ${title.toLowerCase()}!`);
@@ -1199,7 +1223,7 @@ primeFootball(); setInterval(primeFootball, 30 * 60 * 1000);
 
 // test hook: #dev in the URL lets automated checks start a table game without clicking the canvas menu
 if (location.hash.includes('dev')) (window as unknown as { vh: unknown }).vh = {
-  startGame, pickDeck, view, openLottery, openNews, openFootball, vendorOn: () => !!vendor && vendor.x > 120 && vendor.x < 800,
+  startGame, pickDeck, view, openLottery, openNews, openFootball, openCalendar, openSchedule, vendorOn: () => !!vendor && vendor.x > 120 && vendor.x < 800,
   sit(id?: number) { // a given seat, or the first seat at a table with an NPC that nobody else is using
     const used = new Set(bots.flatMap((b) => [b.seat, b.goSeat]));
     const s = id !== undefined ? SEATS[id] : SEATS.find((x) => !used.has(x.id) && bots.some((b) => b.seat !== null && SEATS[b.seat].t === x.t)) ?? SEATS.find((x) => !used.has(x.id))!;
@@ -1265,3 +1289,5 @@ bgfile.addEventListener('change', async () => {
   try { localStorage.setItem('vh_bgimg', url); } catch { sayOn(staff, 'Ảnh hơi nặng, chọn ảnh nhỏ hơn nha!'); return; }
   store.set('vh_bg', 'anh'); applyBg('anh'); sayOn(staff, 'Nền mới đẹp ghê!');
 });
+
+$('evc').addEventListener('click', () => openSchedule());

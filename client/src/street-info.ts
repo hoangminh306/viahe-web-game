@@ -14,7 +14,7 @@ async function api<T>(path: string): Promise<T> {
 }
 
 // a dialog shell shared by the three panels
-function open(title: string, sub: string) {
+export function open(title: string, sub: string) {
   $('infotitle').textContent = title; $('infosub').textContent = sub;
   const body = $('infobody'); body.textContent = '';
   const ov = $('infoov'); ov.classList.remove('on'); void ov.offsetWidth; ov.classList.add('on');

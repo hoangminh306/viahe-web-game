@@ -34,6 +34,8 @@ The owner speaks Vietnamese: reply in Vietnamese. All in-game text is Vietnamese
   - Lottery: `/api/lottery` parses xskt.com.vn RSS (MN/MT/MB); weekly schedule is read off recent draws. Opened from the vé số seller.
   - Chess: `shared/games/covua.ts` (perft-checked to depth 3, castling, en passant, promotion choice), `chessBot` 2-ply.
   - Vendors walk: `artWalk()` shears the seller's legs (boxes in `LEGS`, vendors.ts). Page background presets/own photo: `body[data-bg]`, image kept in localStorage only.
+  - Café day (`src/schedule.ts`): hourly slots change vendor mix (`vendors`), traffic (`traffic`), evening guitarist Anh Tư (Karplus-Strong plucks, made-up pentatonic phrases), weekend chess cheers. Chip #evc opens the schedule.
+  - Lịch âm (`src/lunar.ts`, UTC+7, Hồ Ngọc Đức method; checked against Tết 2025/2026/2027 and Trung thu 2025): lịch bloc on the wall (CAL) opens `openCalendar` in `src/cafe-day.ts` with can chi, giờ hoàng đạo, festivals.
   - Art: `src/draw/art.ts` swaps code drawings for PNGs listed in `client/public/art/manifest.json` (names, sizes and prompts in `ART.md`). People stay code-drawn (shirt colour per player).
   - Staff (`staffGo` in `main.ts`) walks out through the door to bring the drink and the bill, then returns behind the counter. The radial menu is a column of pills beside your character.
   - `src/tet.ts` — Tết season, decorations, múa lân troupe; characters wear áo dài during Tết; the `hoatet` vendor sells Tết flowers.

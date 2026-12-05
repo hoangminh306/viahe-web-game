@@ -1,7 +1,7 @@
 // Interactive spots on the sidewalk: the xin xăm altar and the fortune teller, plus confetti and the shaking ống xăm.
 import { type Ctx, rr, circle, shadow, rand } from './util';
 import { art } from './art';
-import { drawPerson } from './people';
+import { drawPerson, faceFor } from './people';
 
 export const ALTAR = { x: 282, y: 300 }; // xin xăm
 export const TELLER = { x: 905, y: 302 }; // cô bói bài
@@ -132,4 +132,44 @@ export function drawBoard(ctx: Ctx, line: string) {
   for (const w of words) (l1.length + w.length < 11 ? (l1 += (l1 ? ' ' : '') + w) : (l2 += (l2 ? ' ' : '') + w));
   ctx.fillText(l1, x, y - 34); ctx.fillText(l2.slice(0, 12), x, y - 26);
   ctx.fillStyle = '#F2C230'; circle(ctx, x + 13, y - 22, 2.5); ctx.fill();
+}
+
+// ---------- lịch bloc on the café wall, and Anh Tư with his guitar (evenings)
+export const CAL = { x: 466, y: 214 };
+export function drawCalendar(ctx: Ctx, day: number, month: number, lunar: string) {
+  const { x, y } = CAL;
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(x - 13, y - 36, 28, 38);
+  ctx.fillStyle = '#FFFDF7'; rr(ctx, x - 14, y - 38, 28, 38, 2); ctx.fill();
+  ctx.strokeStyle = '#3A2A22'; ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.fillStyle = '#C8231F'; ctx.fillRect(x - 14, y - 38, 28, 9);
+  ctx.fillStyle = '#FFFDF7'; ctx.font = '700 6px Quicksand, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(`THÁNG ${month}`, x, y - 31.5);
+  ctx.fillStyle = '#C8231F'; ctx.font = '700 15px Quicksand, sans-serif'; ctx.fillText(String(day), x, y - 14);
+  ctx.fillStyle = '#3A2A22'; ctx.font = '600 5.5px Quicksand, sans-serif'; ctx.fillText(lunar, x, y - 5);
+  // the nail and a few torn-off pages
+  ctx.fillStyle = '#6B655C'; circle(ctx, x, y - 41, 1.6); ctx.fill();
+  ctx.restore();
+}
+export const GUITAR = { x: 214, y: 322 };
+export function drawGuitarist(ctx: Ctx, t: number, playing: boolean) {
+  const { x, y } = GUITAR;
+  ctx.fillStyle = '#C8342C'; ctx.beginPath(); ctx.moveTo(x - 11, y - 12); ctx.lineTo(x + 11, y - 12); ctx.lineTo(x + 8, y + 1); ctx.lineTo(x - 8, y + 1); ctx.fill();
+  drawPerson(ctx, { x, y, shirt: '#2E5E3E', hair: '#2B211A', sitting: true, face: faceFor('anhtu-guitar') }, t);
+  // guitar across the body
+  const sw = playing ? Math.sin(t * 9) * 1.5 : 0;
+  ctx.save(); ctx.translate(x + 2, y - 20); ctx.rotate(-0.45);
+  ctx.fillStyle = '#B8743A'; ctx.strokeStyle = '#3A2A22'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.ellipse(-6, 0, 9, 7, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(3, 0, 7, 5.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#3A2A22'; circle(ctx, -2, 0, 2.2); ctx.fill();
+  ctx.fillStyle = '#6B3E17'; ctx.fillRect(8, -1.6, 22, 3.2); ctx.strokeRect(8, -1.6, 22, 3.2);
+  ctx.fillStyle = '#3A2A22'; ctx.fillRect(29, -2.4, 5, 4.8);
+  ctx.restore();
+  // strumming hand
+  ctx.fillStyle = '#F2C9A0'; circle(ctx, x - 2, y - 18 + sw, 3); ctx.fill(); ctx.strokeStyle = '#3A2A22'; ctx.lineWidth = 1; ctx.stroke();
+  if (playing) {
+    ctx.fillStyle = '#C46A2B'; ctx.font = '14px serif'; ctx.textAlign = 'center';
+    for (let i = 0; i < 3; i++) { const k = (t * 0.5 + i / 3) % 1; ctx.globalAlpha = 1 - k; ctx.fillText(i % 2 ? '♪' : '♫', x - 14 + Math.sin(k * 5 + i) * 10, y - 60 - k * 40); }
+    ctx.globalAlpha = 1;
+  }
 }
