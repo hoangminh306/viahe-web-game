@@ -1,5 +1,7 @@
 # Hình ảnh cho VIAHE Online
 
+Đã có bộ hình đầu tiên (tạo bằng Gemini, 12/2026) trong `client/public/art/`: nền phố `street.webp` (đã cắt và co cho khớp bố cục 960×540: vỉa hè bắt đầu y≈300, quán ở giữa x≈440–690), đồ vật, mèo, cô bói, chú bán báo, radio và 8 xe bán hàng. Bảng phấn vẫn vẽ bằng code (bản AI dính dấu Gemini). Kích thước vẽ trong game nằm ở `SPRITES` trong `client/src/draw/art.ts`. Dòng trong manifest có thể ghi kèm đuôi file (`street.webp`), không ghi thì hiểu là `.png`.
+
 Game vẽ mọi thứ bằng code. Muốn đổi sang hình vẽ tay hay hình AI, chỉ cần làm 2 việc:
 
 1. Bỏ file PNG (nền trong suốt) vào `client/public/art/`, đặt tên đúng như bảng dưới.

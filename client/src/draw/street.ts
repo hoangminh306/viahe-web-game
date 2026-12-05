@@ -3,7 +3,7 @@
 // The static part is painted once into an offscreen canvas; night lights are drawn per frame.
 import { W, H, SHOP, COUNTER, BRAND } from '../config';
 import { type Ctx, rr, circle, shadow, FONT } from './util';
-import { art } from './art';
+import { art, hasArt } from './art';
 
 interface House { x: number; w: number; top: number; wall: string; trim: string; sign?: { text: string; bg: string; fg: string }; ground: 'shutter' | 'open' | 'half'; flowers?: boolean; laundry?: boolean }
 
@@ -207,8 +207,16 @@ export function drawSky(ctx: Ctx, darkness: number, weather: string) {
 }
 
 export function drawStreet(ctx: Ctx) {
-  if (art(ctx, 'street')) return;
+  if (art(ctx, 'street')) { cafeOverlay(ctx); return; }
   if (cache) ctx.drawImage(cache, 0, 0, W, H);
+}
+
+// On top of a painted background: our wordmark on its blank sign board, and the order counter.
+function cafeOverlay(ctx: Ctx) {
+  ctx.fillStyle = BRAND.terracotta; ctx.font = `700 34px ${FONT}`; ctx.textAlign = 'center'; ctx.fillText('viahe', 570, 100);
+  ctx.fillStyle = BRAND.cream; rr(ctx, COUNTER.x, COUNTER.y + 14, COUNTER.w, 32, 4); ctx.fill();
+  ctx.fillStyle = BRAND.terracotta; ctx.fillRect(COUNTER.x, COUNTER.y + 14, COUNTER.w, 5);
+  ctx.fillStyle = BRAND.espresso; ctx.font = `700 13px ${FONT}`; ctx.fillText('GỌI MÓN', COUNTER.x + COUNTER.w / 2, COUNTER.y + 37);
 }
 
 // The big street tree with a whitewashed trunk; drawn as an entity so people pass behind/in front.
@@ -227,11 +235,11 @@ export function drawTree(ctx: Ctx) {
 export function drawNightLights(ctx: Ctx, darkness: number, t: number) {
   if (darkness <= 0.05) return;
   const a = Math.min(1, darkness * 1.8);
-  WINDOWS.forEach(([x, y, w, h], i) => {
+  if (!hasArt('street')) WINDOWS.forEach(([x, y, w, h], i) => {
     if (x < 130) return; // hidden behind the street tree
     if ((i * 7) % 5 < 3) { ctx.fillStyle = `rgba(255,204,120,${0.75 * a})`; ctx.fillRect(x, y, w, h); }
   });
-  SIGNS.forEach((s) => { ctx.fillStyle = s.bg; ctx.globalAlpha = 0.35 * a; ctx.fillRect(s.x - 4, s.y - 4, s.w + 8, s.h + 8); ctx.globalAlpha = 1; });
+  if (!hasArt('street')) SIGNS.forEach((s) => { ctx.fillStyle = s.bg; ctx.globalAlpha = 0.35 * a; ctx.fillRect(s.x - 4, s.y - 4, s.w + 8, s.h + 8); ctx.globalAlpha = 1; });
   ctx.globalCompositeOperation = 'lighter';
   const glow = (x: number, y: number, r: number, k: number) => {
     const g = ctx.createRadialGradient(x, y, 2, x, y, r);

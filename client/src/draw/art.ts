@@ -7,43 +7,46 @@ import type { Ctx } from './util';
 // 'bottom' = (x, y) is the middle of the bottom edge (things standing on the pavement), 'full' = whole scene.
 export const SPRITES: Record<string, { w: number; h: number; anchor: 'bottom' | 'full' }> = {
   street: { w: 960, h: 540, anchor: 'full' },
-  table: { w: 72, h: 40, anchor: 'bottom' },
-  'stool-red': { w: 26, h: 18, anchor: 'bottom' },
-  'stool-blue': { w: 26, h: 18, anchor: 'bottom' },
-  'cat-lie': { w: 44, h: 26, anchor: 'bottom' },
-  'cat-walk': { w: 44, h: 30, anchor: 'bottom' },
-  'cat-sit': { w: 28, h: 36, anchor: 'bottom' },
-  tree: { w: 150, h: 330, anchor: 'bottom' },
-  altar: { w: 64, h: 110, anchor: 'bottom' },
-  radio: { w: 34, h: 30, anchor: 'bottom' },
-  news: { w: 80, h: 76, anchor: 'bottom' },
+  'table': { w: 62, h: 49, anchor: 'bottom' },
+  'stool-red': { w: 28, h: 21, anchor: 'bottom' },
+  'stool-blue': { w: 28, h: 21, anchor: 'bottom' },
+  'cat-lie': { w: 46, h: 28, anchor: 'bottom' },
+  'cat-walk': { w: 44, h: 37, anchor: 'bottom' },
+  'cat-sit': { w: 29, h: 36, anchor: 'bottom' },
+  'tree': { w: 263, h: 330, anchor: 'bottom' },
+  'altar': { w: 65, h: 70, anchor: 'bottom' },
+  'teller': { w: 68, h: 80, anchor: 'bottom' },
+  'radio': { w: 40, h: 32, anchor: 'bottom' },
+  'news': { w: 78, h: 76, anchor: 'bottom' },
+  'vendor-kem': { w: 73, h: 82, anchor: 'bottom' },
+  'vendor-bap': { w: 81, h: 82, anchor: 'bottom' },
+  'vendor-banhmi': { w: 95, h: 82, anchor: 'bottom' },
+  'vendor-che': { w: 86, h: 82, anchor: 'bottom' },
+  'vendor-xoi': { w: 86, h: 82, anchor: 'bottom' },
+  'vendor-banhtrang': { w: 89, h: 82, anchor: 'bottom' },
+  'vendor-veso': { w: 45, h: 82, anchor: 'bottom' },
+  'vendor-hoatet': { w: 107, h: 82, anchor: 'bottom' },
   board: { w: 50, h: 62, anchor: 'bottom' },
-  teller: { w: 110, h: 80, anchor: 'bottom' },
-  'vendor-kem': { w: 120, h: 90, anchor: 'bottom' },
-  'vendor-bap': { w: 120, h: 90, anchor: 'bottom' },
-  'vendor-banhmi': { w: 120, h: 90, anchor: 'bottom' },
-  'vendor-che': { w: 120, h: 90, anchor: 'bottom' },
-  'vendor-xoi': { w: 90, h: 90, anchor: 'bottom' },
-  'vendor-banhtrang': { w: 120, h: 90, anchor: 'bottom' },
-  'vendor-veso': { w: 70, h: 80, anchor: 'bottom' },
-  'vendor-hoatet': { w: 130, h: 100, anchor: 'bottom' },
 };
 const imgs = new Map<string, HTMLImageElement>();
 
 export async function loadArt() {
-  if (import.meta.env.MODE === 'preview' || location.protocol === 'file:') return; // single-file preview has no art folder
-  const base = `${import.meta.env.BASE_URL}art/`;
+  if (location.protocol === 'file:') return; // opened from disk: no art folder to fetch
+  // the hosted preview ships art/ next to its single HTML file
+  const base = import.meta.env.MODE === 'preview' ? 'art/' : `${import.meta.env.BASE_URL}art/`;
   let names: string[] = [];
   try {
     const r = await fetch(`${base}manifest.json`, { cache: 'no-cache' });
     if (!r.ok) return;
     names = await r.json();
   } catch { return; } // offline preview / no art: keep the code drawings
-  for (const n of names) {
+  for (const entry of names) {
+    // "table" means table.png; "street.webp" names the file directly
+    const n = entry.replace(/\.(png|webp|jpg)$/, '');
     if (!(n in SPRITES)) continue;
     const im = new Image();
     im.onload = () => imgs.set(n, im);
-    im.src = `${base}${n}.png`;
+    im.src = `${base}${/\.(png|webp|jpg)$/.test(entry) ? entry : `${entry}.png`}`;
   }
 }
 export const hasArt = (name: string) => imgs.has(name);
