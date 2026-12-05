@@ -90,16 +90,18 @@ async function music(tag: string) {
 }
 
 // ---------- football (ESPN public site API)
-interface EEvent { date: string; name: string; status: { type: { state: string; detail: string; shortDetail?: string } }; competitions: { competitors: { homeAway: string; score?: string | { displayValue?: string }; team: { displayName: string; shortDisplayName?: string; logo?: string } }[]; venue?: { fullName?: string } }[]; league?: { name?: string }; season?: { displayName?: string } }
+interface EEvent { date: string; name: string; status: { type: { state: string; detail: string; shortDetail?: string } }; competitions: { competitors: { homeAway: string; score?: string | { displayValue?: string }; team: { displayName: string; shortDisplayName?: string; logo?: string; logos?: { href: string }[] } }[]; venue?: { fullName?: string } }[]; league?: { name?: string }; season?: { displayName?: string } }
 function toMatch(e: EEvent, league: string) {
   const c = e.competitions?.[0];
   const side = (h: string) => c?.competitors.find((x) => x.homeAway === h);
   const score = (s: unknown) => (typeof s === 'object' && s ? (s as { displayValue?: string }).displayValue : s as string | undefined) ?? '';
   const home = side('home'), away = side('away');
+  // crest for clubs, flag for national teams (ESPN serves both as the team logo)
+  const logo = (t?: { logo?: string; logos?: { href: string }[] }) => { const u = t?.logo ?? t?.logos?.[0]?.href ?? ''; return /^https:\/\//.test(u) ? u : ''; };
   return {
     at: Date.parse(e.date), league,
     home: home?.team.shortDisplayName ?? home?.team.displayName ?? '?', away: away?.team.shortDisplayName ?? away?.team.displayName ?? '?',
-    hs: score(home?.score), as: score(away?.score),
+    hs: score(home?.score), as: score(away?.score), hl: logo(home?.team), al: logo(away?.team),
     state: e.status?.type?.state ?? 'pre', // pre | in | post
     detail: e.status?.type?.shortDetail ?? e.status?.type?.detail ?? '',
   };

@@ -5,7 +5,7 @@ import { handleApi } from './feeds.ts';
 import { randomUUID } from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
 import {
-  MAX_PLAYERS_PER_ROOM, SEAT_COUNT, MENU_COUNT, ROOM_RE, COLOR_RE, SEATS_PER_TABLE, PHOTO_IMG_MAX, PHOTO_COUNTDOWN_MS, VOICE_MAX_MS, VOICE_AUDIO_MAX, AUDIO_RE, isEmote,
+  MAX_PLAYERS_PER_ROOM, SEAT_COUNT, MENU_COUNT, ROOM_RE, COLOR_RE, SEATS_PER_TABLE, PHOTO_IMG_MAX, PHOTO_COUNTDOWN_MS, VOICE_MAX_MS, VOICE_AUDIO_MAX, AUDIO_RE, normAudio, isEmote,
   type ClientMsg, type ServerMsg, type PlayerState, type RoomWeather, type EmoteKind, type Photo, type PhotoPart,
 } from '../../shared/protocol.ts';
 import { cleanText } from './filter.ts';
@@ -229,11 +229,13 @@ function handle(c: Client, msg: ClientMsg) {
       if (!room) return;
       const t = Date.now();
       if (t - c.lastVoice < 1500) return send(c.ws, { t: 'error', code: 'rate' });
-      if (typeof msg.audio !== 'string' || msg.audio.length > VOICE_AUDIO_MAX || !AUDIO_RE.test(msg.audio)) return;
+      const audio = typeof msg.audio === 'string' ? normAudio(msg.audio) : '';
+      if (audio.length > VOICE_AUDIO_MAX || !AUDIO_RE.test(audio)) { console.warn('voice rejected', audio.slice(0, 40), audio.length); return send(c.ws, { t: 'error', code: 'voice_bad' }); }
       c.lastVoice = t;
       const text = cleanText(String(msg.text ?? '')).slice(0, 160).trim();
       const ms = clamp(msg.ms, 300, VOICE_MAX_MS);
-      for (const o of room.clients) if (o !== c) send(o.ws, { t: 'voice', id: s.id, audio: msg.audio, text, ms });
+      for (const o of room.clients) if (o !== c) send(o.ws, { t: 'voice', id: s.id, audio, text, ms });
+      send(c.ws, { t: 'voice_ok', n: room.clients.size - 1 });
       return;
     }
     case 'radio': {

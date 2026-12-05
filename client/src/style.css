@@ -312,3 +312,11 @@ canvas.hockey{display:block;width:auto;height:min(62vh,480px);aspect-ratio:300/4
 .nptxt small{opacity:.75;font-size:12px}
 #npvol{width:80px;accent-color:#C46A2B}
 @media (max-width:520px){#npvol{display:none}}
+.irow.match .tm{display:flex;align-items:center;gap:8px;min-width:0}
+.irow.match .tm.r{justify-content:flex-end}
+.irow.match .tm>span:not(.crest){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crest{flex:0 0 auto;width:26px;height:26px;border-radius:50%;background:#E8DCC4;display:grid;place-items:center;font-size:9px;font-weight:700;color:#5A4634;overflow:hidden}
+.crest img{width:22px;height:22px;object-fit:contain}
+.watch{grid-column:1/-1;display:flex;gap:6px;justify-content:center;align-items:center;margin-top:4px;flex-wrap:wrap}
+.wbtn{background:#2E5E3E;color:#fff;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;text-decoration:none}
+.wbtn:hover{background:#24492F}

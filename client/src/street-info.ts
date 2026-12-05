@@ -182,7 +182,20 @@ export function openNews() {
 }
 
 // ---------- bảng lịch bóng đá
-interface Match { at: number; league: string; home: string; away: string; hs: string; as: string; state: string; detail: string }
+interface Match { at: number; league: string; home: string; away: string; hs: string; as: string; hl?: string; al?: string; state: string; detail: string }
+// Licensed places to watch in Vietnam (2026/27 season). Only official broadcasters, never pirate streams.
+const WATCH: Record<string, { name: string; url: string }[]> = {
+  epl: [{ name: 'FPT Play', url: 'https://fptplay.vn' }],
+  ucl: [{ name: 'TV360', url: 'https://tv360.vn' }, { name: 'MyTV', url: 'https://mytv.com.vn' }],
+  laliga: [{ name: 'SCTV Online', url: 'https://sctvonline.vn' }],
+  vn: [{ name: 'VTVgo', url: 'https://vtvgo.vn' }, { name: 'FPT Play', url: 'https://fptplay.vn' }],
+};
+function crest(url: string | undefined, name: string) {
+  const box = el('span', 'crest');
+  const fallback = () => { box.textContent = name.replace(/[^A-Za-zÀ-ỹ ]/g, '').split(' ').filter(Boolean).map((w) => w[0]).join('').slice(0, 3).toUpperCase(); };
+  if (url) { const im = el('img') as HTMLImageElement; im.alt = ''; im.loading = 'lazy'; im.referrerPolicy = 'no-referrer'; im.src = url; im.onerror = () => { im.remove(); fallback(); }; box.appendChild(im); } else fallback();
+  return box;
+}
 export let nextVN: Match | null = null; // shown in chalk on the board
 export function primeFootball() { api<{ matches: Match[] }>('/api/football?l=vn').then((r) => { nextVN = r.matches.find((m) => m.state !== 'post') ?? null; }, () => {}); }
 export function openFootball() {
@@ -198,10 +211,18 @@ export function openFootball() {
         if (d !== day) { day = d; list.appendChild(el('h4', 'iday', d)); }
         const row = el('div', 'irow match' + (m.state === 'in' ? ' live' : ''));
         const mid = m.state === 'pre' ? hhmm(m.at) : `${m.hs} – ${m.as}`;
-        row.append(el('span', 'tm', m.home), el('b', 'sc', mid), el('span', 'tm r', m.away));
+        const h = el('span', 'tm'); h.append(crest(m.hl, m.home), el('span', '', m.home));
+        const a = el('span', 'tm r'); a.append(el('span', '', m.away), crest(m.al, m.away));
+        row.append(h, el('b', 'sc', mid), a);
         row.appendChild(el('small', 'st', m.state === 'in' ? `Đang đá · ${m.detail}` : m.state === 'post' ? `Kết thúc${k === 'vn' ? ` · ${m.league}` : ''}` : (k === 'vn' ? m.league : '')));
+        if (m.state !== 'post' && m.at - Date.now() < 3 * 86400_000) {
+          const w = el('div', 'watch'); w.appendChild(el('small', '', m.state === 'in' ? 'Xem ngay:' : 'Xem ở:'));
+          for (const s of WATCH[k] ?? []) { const ln = el('a', 'wbtn', s.name) as HTMLAnchorElement; ln.href = s.url; ln.target = '_blank'; ln.rel = 'noopener'; w.appendChild(ln); }
+          row.appendChild(w);
+        }
         list.appendChild(row);
       }
+      list.appendChild(el('p', 'icredit', k === 'vn' ? 'Nơi phát trận của tuyển tùy từng giải, xem lại thông báo của nhà đài trước giờ đá. Chỉ dẫn tới nơi phát có bản quyền.' : 'Chỉ dẫn tới nơi phát có bản quyền tại Việt Nam, có thể cần tài khoản hoặc gói cước của nhà đài.'));
     }, (e) => failed(list, e));
   });
 }

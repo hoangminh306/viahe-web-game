@@ -1,5 +1,5 @@
 // Push-to-talk: record while the button is held, transcribe with the browser's speech recognition (vi-VN).
-import { VOICE_MAX_MS, VOICE_AUDIO_MAX } from '../../shared/protocol';
+import { VOICE_MAX_MS, VOICE_AUDIO_MAX, normAudio } from '../../shared/protocol';
 
 type Rec = { start(): void; stop(): void; lang: string; continuous: boolean; interimResults: boolean; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null };
 const SR = (window as unknown as { SpeechRecognition?: new () => Rec; webkitSpeechRecognition?: new () => Rec }).SpeechRecognition
@@ -18,11 +18,12 @@ export class PushToTalk {
   private startedAt = 0;
   private cap = 0;
   onAutoStop: (() => void) | null = null;
+  tooBig = false;
   get recording() { return !!this.rec; }
 
   async start(): Promise<boolean> {
     if (this.rec) return true;
-    try { this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } catch { return false; }
+    try { this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } }); } catch { return false; }
     const type = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4'].find((m) => MediaRecorder.isTypeSupported?.(m)) ?? '';
     this.chunks = [];
     this.rec = new MediaRecorder(this.stream, type ? { mimeType: type, audioBitsPerSecond: 24000 } : { audioBitsPerSecond: 24000 });
@@ -56,10 +57,11 @@ export class PushToTalk {
     this.stream = null;
     await Promise.race([this.srDone, new Promise((r) => setTimeout(r, 1500))]);
     this.sr = null;
+    this.tooBig = false;
     if (ms < 400) return null;
     const blob = new Blob(this.chunks, { type: rec.mimeType || 'audio/webm' });
-    const audio = await new Promise<string>((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result)); fr.readAsDataURL(blob); });
-    if (audio.length > VOICE_AUDIO_MAX) return null;
+    const audio = normAudio(await new Promise<string>((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result)); fr.readAsDataURL(blob); }));
+    if (audio.length > VOICE_AUDIO_MAX) { this.tooBig = true; return null; }
     return { audio, text: this.text, ms: Math.min(ms, VOICE_MAX_MS) };
   }
 }

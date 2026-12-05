@@ -18,6 +18,7 @@ export interface NetHandlers {
   photos(list: Photo[]): void;
   voice(id: string, audio: string, text: string, ms: number): void;
   radio(m: { by: string; url: string; title: string; credit: string }): void;
+  voiceOk(n: number): void;
   game(table: number, state: BaseState | null, serverNow: number): void;
 }
 
@@ -63,6 +64,7 @@ export class Net {
       else if (m.t === 'photos') this.h.photos(m.list);
       else if (m.t === 'voice') this.h.voice(m.id, m.audio, m.text, m.ms);
       else if (m.t === 'radio') this.h.radio(m);
+      else if (m.t === 'voice_ok') this.h.voiceOk(m.n);
       else if (m.t === 'game') this.h.game(m.table, m.state, m.now);
     };
     ws.onclose = () => {

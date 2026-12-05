@@ -72,7 +72,9 @@ export const isEmote = (k: unknown): k is EmoteKind => k === 'wave' || k === 'ch
 
 export const VOICE_MAX_MS = 15000;
 export const VOICE_AUDIO_MAX = 180000; // chars of the audio data: URL
-export const AUDIO_RE = /^data:audio\/(webm|ogg|mp4|mpeg)(;codecs=[a-z0-9.,]+)?;base64,[A-Za-z0-9+/=]+$/;
+export const AUDIO_RE = /^data:audio\/(webm|ogg|mp4|mpeg|aac|x-m4a|wav);base64,[A-Za-z0-9+/=]+$/;
+// Browsers write the codec differently ("; codecs=opus", 'codecs="mp4a.40.2"'…); keep only the container.
+export const normAudio = (d: string) => d.replace(/^data:audio\/([a-z0-9-]+)[^,]*?;base64,/i, (_, t: string) => `data:audio/${t.toLowerCase()};base64,`);
 
 // server -> client
 export type ServerMsg =
@@ -88,7 +90,8 @@ export type ServerMsg =
   | { t: 'voice'; id: string; audio: string; text: string; ms: number }
   | { t: 'radio'; by: string; url: string; title: string; credit: string }
   | { t: 'game'; table: number; state: BaseState | null; now: number }
-  | { t: 'error'; code: 'full' | 'bad_room' | 'bad_name' | 'rate' | 'seat_taken' | 'rps_alone' | 'rps_busy' | 'rps_not_seated' | 'photo_busy' | 'photo_not_seated' | 'game_busy' | 'game_need_more' | 'game_not_seated' };
+  | { t: 'error'; code: 'full' | 'bad_room' | 'bad_name' | 'rate' | 'seat_taken' | 'rps_alone' | 'rps_busy' | 'rps_not_seated' | 'photo_busy' | 'photo_not_seated' | 'game_busy' | 'game_need_more' | 'game_not_seated' | 'voice_bad' }
+  | { t: 'voice_ok'; n: number }; // how many others the clip went to
 
 export interface PhotoPart { id: string; n: string; c: string; seat: number | null; dr: number | null; img: string | null }
 export interface Photo { id: string; table: number; at: number; parts: PhotoPart[] }

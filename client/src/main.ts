@@ -176,6 +176,7 @@ const net = new Net(serverUrl, {
     if (code === 'game_busy') sayOn(staff, 'Bàn này đang chơi rồi, chơi xong ván rồi tính nha!');
     if (code === 'game_need_more') sayOn(staff, 'Trò này cần thêm người ngồi cùng bàn nha!');
     if (code === 'game_not_seated') sayOn(staff, 'Ngồi vào bàn rồi mới chơi được nha!');
+    if (code === 'voice_bad') { miclbl.textContent = 'Giữ để nói'; sayOn(staff, 'Máy chủ không nhận được đoạn ghi âm đó, nói lại ngắn hơn chút nha!'); }
     if (code === 'photo_busy') sayOn(staff, 'Đợi xíu rồi chụp tấm nữa nha!');
     if (code === 'photo_not_seated') sayOn(staff, 'Ngồi vào bàn rồi chụp cho đẹp nha!');
     if (code === 'rps_busy') sayOn(staff, 'Bàn này đang oẳn tù tì rồi đó!');
@@ -194,13 +195,17 @@ const net = new Net(serverUrl, {
     if (mine) { gameTable = table; overlay.show(state); }
     else if (state.over && state.winner) { const a = actorOf(state.winner); if (a && !a.jumpAt) { a.jumpAt = now(); } }
   },
+  voiceOk(n) {
+    miclbl.textContent = n ? `Đã gửi tới ${n} người` : 'Phòng chưa có ai khác';
+    setTimeout(() => { if (!ptt.recording) miclbl.textContent = 'Giữ để nói'; }, 2000);
+  },
   radio(m) {
     onRadio(m);
     if (m.url && m.by !== me.n) sayOn(staff, `${m.by} vừa mở ${m.title || 'nhạc'} nè!`);
   },
   voice(id, audio, text, ms) {
     const a = peers.get(id);
-    if (!a) return;
+    if (!a) { void play(audio); if (text) sayOn(staff, `(tin nhắn thoại) ${text}`); return; }
     play(audio).then((ok) => { if (!ok) sayOn(staff, 'Bấm vào màn hình một cái để nghe tiếng bạn bè nha!'); });
     a.talkUntil = now() + ms;
     sayOn(a, text || '🎤 …');
@@ -594,7 +599,8 @@ async function micUp() {
   clearInterval(micTimer); micb.classList.remove('rec'); miclbl.textContent = 'Đang gửi…';
   const clip = await ptt.stop();
   miclbl.textContent = 'Giữ để nói';
-  if (!clip) { sayOn(staff, 'Giữ nút lâu hơn chút rồi nói nha!'); return; }
+  if (!clip) { sayOn(staff, ptt.tooBig ? 'Đoạn nói hơi dài, nói ngắn lại chút nha!' : 'Giữ nút lâu hơn chút rồi nói nha!'); return; }
+  if (!net.online) { sayOn(me, clip.text || '🎤 …'); sayOn(staff, 'Đang mất kết nối máy chủ nên bạn bè chưa nghe được, chờ xíu nha!'); return; }
   sayOn(me, clip.text || '🎤 …');
   net.voice(clip.audio, clip.text, clip.ms);
 }
