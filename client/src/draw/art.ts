@@ -27,6 +27,11 @@ export const SPRITES: Record<string, { w: number; h: number; anchor: 'bottom' | 
   'vendor-veso': { w: 45, h: 82, anchor: 'bottom' },
   'vendor-hoatet': { w: 107, h: 82, anchor: 'bottom' },
   board: { w: 50, h: 62, anchor: 'bottom' },
+  // traffic: a scooter with its rider(s), side view facing RIGHT
+  'bike-1': { w: 92, h: 78, anchor: 'bottom' },
+  'bike-2': { w: 92, h: 78, anchor: 'bottom' },
+  'bike-3': { w: 92, h: 78, anchor: 'bottom' },
+  'bike-4': { w: 110, h: 78, anchor: 'bottom' },
 };
 const imgs = new Map<string, HTMLImageElement>();
 
@@ -52,6 +57,33 @@ export async function loadArt() {
 export const hasArt = (name: string) => imgs.has(name);
 
 // Draws the sprite if it was supplied; returns false so the caller can fall back to its code drawing.
+// Walk cycle for a still sprite: the body bobs with each step, the legs (a box in the sprite, as fractions)
+// swing back and forth by shearing that strip, and the rest of the sprite stays put. Returns false without art.
+export function artWalk(ctx: Ctx, name: string, x: number, y: number, t: number, legs: { x0: number; x1: number; y0: number }, speed = 9): boolean {
+  const im = imgs.get(name); if (!im) return false;
+  const s = SPRITES[name], ph = t * speed;
+  const bob = Math.abs(Math.sin(ph)) * 1.6;
+  const sw = Math.sin(ph) * 0.32; // leg shear
+  const left = x - s.w / 2, top = y - s.h;
+  const ly = legs.y0 * s.h, lsy = legs.y0 * im.height;
+  // 1) everything above the legs, plus the parts beside the legs (cart, baskets) below that line
+  ctx.drawImage(im, 0, 0, im.width, lsy, left, top - bob, s.w, ly);
+  if (legs.x0 > 0) ctx.drawImage(im, 0, lsy, legs.x0 * im.width, im.height - lsy, left, top + ly, legs.x0 * s.w, s.h - ly);
+  if (legs.x1 < 1) ctx.drawImage(im, legs.x1 * im.width, lsy, (1 - legs.x1) * im.width, im.height - lsy, left + legs.x1 * s.w, top + ly, (1 - legs.x1) * s.w, s.h - ly);
+  // 2) the legs: left half and right half sheared opposite ways around the hips, so they scissor like a stride
+  const lx = left + legs.x0 * s.w, lw = (legs.x1 - legs.x0) * s.w, lh = s.h - ly;
+  const sx = legs.x0 * im.width, sW = (legs.x1 - legs.x0) * im.width, sH = im.height - lsy;
+  for (const half of [0, 1]) {
+    ctx.save();
+    ctx.beginPath(); ctx.rect(lx + half * lw / 2 - (half ? 0 : 8), top + ly - bob, lw / 2 + 8, lh + bob + 2); ctx.clip();
+    ctx.translate(lx + lw / 2, top + ly - bob);
+    ctx.transform(1, 0, half ? -sw : sw, 1, 0, 0);
+    ctx.drawImage(im, sx, lsy, sW, sH, -lw / 2, 0, lw, lh + bob);
+    ctx.restore();
+  }
+  return true;
+}
+
 export function art(ctx: Ctx, name: string, x = 0, y = 0, flip = false): boolean {
   const im = imgs.get(name); if (!im) return false;
   const s = SPRITES[name];

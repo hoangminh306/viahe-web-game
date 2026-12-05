@@ -1,11 +1,11 @@
 // VIAHE Online realtime server: plain WebSocket rooms, one room per café.
 // Run: npm run dev:server  (PORT defaults to 2567)
 import { createServer } from 'node:http';
-import { handleApi } from './feeds.ts';
+import { handleApi, setRoomLister } from './feeds.ts';
 import { randomUUID } from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
 import {
-  MAX_PLAYERS_PER_ROOM, SEAT_COUNT, MENU_COUNT, ROOM_RE, COLOR_RE, SEATS_PER_TABLE, PHOTO_IMG_MAX, PHOTO_COUNTDOWN_MS, VOICE_MAX_MS, VOICE_AUDIO_MAX, AUDIO_RE, normAudio, isEmote,
+  MAX_PLAYERS_PER_ROOM, SEAT_COUNT, MENU_COUNT, ROOM_RE, COLOR_RE, SEATS_PER_TABLE, PHOTO_IMG_MAX, PHOTO_COUNTDOWN_MS, VOICE_MAX_MS, VOICE_AUDIO_MAX, AUDIO_RE, normAudio, FACE_RE, isEmote, type PublicRoom,
   type ClientMsg, type ServerMsg, type PlayerState, type RoomWeather, type EmoteKind, type Photo, type PhotoPart,
 } from '../../shared/protocol.ts';
 import { cleanText } from './filter.ts';
@@ -25,6 +25,10 @@ interface Client {
   lastPhoto: number;
   lastVoice: number;
   lastRadio: number;
+  rtcWindow: number;
+  rtcCount: number;
+  lastKnock: number;
+  tok: string;
   alive: boolean;
 }
 
@@ -44,6 +48,9 @@ interface Room {
   photos: Photo[]; // newest last, room-only, kept in memory
   games: Map<number, TableGame>; // bầu cua / caro / nối từ / air hockey, one per table
   radio: { by: string; url: string; title: string; credit: string } | null; // what the café speaker plays
+  pub: { id: string; on: boolean; name: string; city: string; lat: number; lon: number } | null; // listed on the map
+  bans: Map<string, number>; // browser token → until (kicked people can't walk straight back in)
+  knocks: Map<string, Client>; // visitors waiting at the door
 }
 
 interface TableGame { table: number; eng: Engine<BaseState>; s: BaseState; sentV: number; sentAt: number; endedAt: number }
@@ -132,11 +139,14 @@ function handle(c: Client, msg: ClientMsg) {
       if (!name) return send(c.ws, { t: 'error', code: 'bad_name' });
       leave(c);
       let room = rooms.get(code);
-      if (!room) { room = { code, clients: new Set(), host: null, weather: null, dirty: true, rps: new Map(), shoots: new Map(), photos: [], games: new Map(), radio: null }; rooms.set(code, room); }
+      if (!room) { room = { code, clients: new Set(), host: null, weather: null, dirty: true, rps: new Map(), shoots: new Map(), photos: [], games: new Map(), radio: null, pub: null, bans: new Map(), knocks: new Map() }; rooms.set(code, room); }
       if (room.clients.size >= MAX_PLAYERS_PER_ROOM) return send(c.ws, { t: 'error', code: 'full' });
+      c.tok = typeof msg.tok === 'string' ? msg.tok.slice(0, 40) : '';
+      if (c.tok && (room.bans.get(c.tok) ?? 0) > Date.now()) return send(c.ws, { t: 'error', code: 'banned' });
       s.n = name;
       s.c = COLOR_RE.test(msg.c) ? msg.c : '#C46A2B';
-      s.seat = null; s.dr = null;
+      s.f = typeof msg.f === 'string' && FACE_RE.test(msg.f) ? msg.f : undefined;
+      s.seat = null; s.dr = null; s.cam = false;
       room.clients.add(c);
       c.room = room;
       if (!room.host) room.host = c;
@@ -144,6 +154,52 @@ function handle(c: Client, msg: ClientMsg) {
       send(c.ws, { t: 'welcome', id: s.id, room: code, host: room.host === c });
       if (room.photos.length) send(c.ws, { t: 'photos', list: room.photos });
       if (room.radio) send(c.ws, { t: 'radio', ...room.radio });
+      send(c.ws, { t: 'room_info', pub: room.pub ? { on: room.pub.on, name: room.pub.name, city: room.pub.city } : null });
+      return;
+    }
+    case 'room_pub': {
+      const room = c.room;
+      if (!room || room.host !== c) return;
+      const lat = Number(msg.lat), lon = Number(msg.lon);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return;
+      room.pub = {
+        id: room.pub?.id ?? randomUUID().slice(0, 10), on: msg.on === true,
+        name: cleanText(String(msg.name ?? '')).slice(0, 40).trim() || `Quán của ${s.n}`,
+        city: cleanText(String(msg.city ?? '')).slice(0, 40),
+        // only roughly where: about 10 km, never a street address
+        lat: Math.round(lat * 10) / 10, lon: Math.round(lon * 10) / 10,
+      };
+      broadcast(room, { t: 'room_info', pub: { on: room.pub.on, name: room.pub.name, city: room.pub.city } });
+      return;
+    }
+    case 'knock': {
+      const t = Date.now();
+      if (t - c.lastKnock < 8000) return send(c.ws, { t: 'error', code: 'rate' });
+      c.lastKnock = t;
+      const room = [...rooms.values()].find((r) => r.pub?.on && r.pub.id === msg.id);
+      if (!room || !room.host) return send(c.ws, { t: 'error', code: 'knock_gone' });
+      if (c.tok && (room.bans.get(c.tok) ?? 0) > t) return send(c.ws, { t: 'error', code: 'banned' });
+      room.knocks.set(c.state.id, c);
+      send(room.host.ws, { t: 'knock', kid: c.state.id, n: cleanText(String(s.n || 'Một người lạ')).slice(0, 16) });
+      send(c.ws, { t: 'error', code: 'knock_wait' });
+      return;
+    }
+    case 'knock_ans': {
+      const room = c.room;
+      if (!room || room.host !== c || typeof msg.kid !== 'string') return;
+      const v = room.knocks.get(msg.kid); room.knocks.delete(msg.kid);
+      if (!v || v.ws.readyState !== WebSocket.OPEN) return;
+      send(v.ws, { t: 'knock_res', ok: msg.ok === true, room: msg.ok === true ? room.code : undefined, name: room.pub?.name ?? '' });
+      return;
+    }
+    case 'kick': {
+      const room = c.room;
+      if (!room || room.host !== c || typeof msg.id !== 'string' || msg.id === s.id) return;
+      const v = [...room.clients].find((o) => o.state.id === msg.id);
+      if (!v) return;
+      if (v.tok) room.bans.set(v.tok, Date.now() + 10 * 60_000);
+      send(v.ws, { t: 'kicked' });
+      leave(v);
       return;
     }
     case 'move': {
@@ -238,6 +294,29 @@ function handle(c: Client, msg: ClientMsg) {
       send(c.ws, { t: 'voice_ok', n: room.clients.size - 1 });
       return;
     }
+    case 'look': {
+      if (!c.room || typeof msg.f !== 'string' || !FACE_RE.test(msg.f)) return;
+      s.f = msg.f; if (COLOR_RE.test(msg.c)) s.c = msg.c;
+      c.room.dirty = true;
+      return;
+    }
+    case 'cam': {
+      if (!c.room) return;
+      s.cam = msg.on === true; c.room.dirty = true;
+      return;
+    }
+    case 'rtc': {
+      // pass signalling (offers, answers, ICE candidates) to one person in the same room, nothing else
+      const room = c.room;
+      if (!room || typeof msg.to !== 'string') return;
+      const size = JSON.stringify(msg.data ?? null).length;
+      if (size > 20000) return;
+      const t = Date.now();
+      if (t - c.rtcWindow > 10000) { c.rtcWindow = t; c.rtcCount = 0; }
+      if (++c.rtcCount > 400) return;
+      for (const o of room.clients) if (o.state.id === msg.to) send(o.ws, { t: 'rtc', from: s.id, data: msg.data });
+      return;
+    }
     case 'radio': {
       // One shared speaker per room: whoever picks a station or song changes it for everyone.
       const room = c.room;
@@ -286,6 +365,7 @@ function handle(c: Client, msg: ClientMsg) {
   }
 }
 
+setRoomLister((): PublicRoom[] => [...rooms.values()].filter((r) => r.pub?.on && r.clients.size).map((r) => ({ id: r.pub!.id, name: r.pub!.name, city: r.pub!.city, lat: r.pub!.lat, lon: r.pub!.lon, n: r.clients.size })));
 const http = createServer(async (req, res) => {
   if (await handleApi(req, res)) return;
   // Health check for hosting providers.
@@ -296,7 +376,7 @@ const wss = new WebSocketServer({ server: http, maxPayload: 256 * 1024 });
 
 wss.on('connection', (ws) => {
   const c: Client = {
-    ws, room: null, lastSay: 0, lastPhoto: 0, lastVoice: 0, lastRadio: 0, alive: true,
+    ws, room: null, lastSay: 0, lastPhoto: 0, lastVoice: 0, lastRadio: 0, rtcWindow: 0, rtcCount: 0, lastKnock: 0, tok: '', alive: true,
     state: { id: randomUUID().slice(0, 8), n: '', c: '#C46A2B', x: 560, y: 300, tx: 560, ty: 300, seat: null, dr: null },
   };
   ws.on('pong', () => { c.alive = true; });

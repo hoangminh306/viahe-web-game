@@ -3,7 +3,7 @@
 import type { ArrivalKind } from '../../shared/protocol';
 import { W } from './config';
 import { type Ctx, circle, rr, shadow } from './draw/util';
-import { drawPerson } from './draw/people';
+import { drawPerson , type Face } from './draw/people';
 
 export interface Arrival {
   kind: ArrivalKind;
@@ -58,14 +58,14 @@ export function drawBikeWithRider(ctx: Ctx, x: number, y: number, dir: 1 | -1, b
 }
 
 // Draws the xe ôm (green-jacket driver) or the person's own bike while they ride in.
-export function drawArrival(ctx: Ctx, a: Arrival, shirt: string, t: number, riderOn: boolean) {
+export function drawArrival(ctx: Ctx, a: Arrival, shirt: string, t: number, riderOn: boolean, face?: Face | null) {
   if (a.kind === 'arr_dibo') return;
   const dir: 1 | -1 = a.kind === 'arr_xeom' ? -1 : 1;
   const driver = a.kind === 'arr_xeom';
   if (!driver && !riderOn) return; // own bike: parked bike is drawn by the street
   drawBikeWithRider(ctx, a.bx, a.by, dir, driver ? '#2E8B57' : shirt, t);
   if (driver) drawPerson(ctx, { x: a.bx + 8 * dir, y: a.by - 8, shirt: '#2E8B57', sitting: true, hat: 'cap' }, t);
-  if (riderOn) drawPerson(ctx, { x: a.bx - (driver ? 10 : -2) * dir, y: a.by - 8, shirt, sitting: true }, t);
+  if (riderOn) drawPerson(ctx, { x: a.bx - (driver ? 10 : -2) * dir, y: a.by - 8, shirt, sitting: true, face }, t);
   // helmet on the rider
   if (riderOn) { ctx.fillStyle = '#F2C230'; ctx.beginPath(); ctx.arc(a.bx - (driver ? 10 : -2) * dir, a.by - 66, 16, Math.PI, 0); ctx.fill(); }
 }

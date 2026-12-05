@@ -19,6 +19,11 @@ export interface NetHandlers {
   voice(id: string, audio: string, text: string, ms: number): void;
   radio(m: { by: string; url: string; title: string; credit: string }): void;
   voiceOk(n: number): void;
+  rtc(from: string, data: unknown): void;
+  knock(kid: string, n: string): void;
+  knockRes(ok: boolean, room: string | undefined, name: string): void;
+  kicked(): void;
+  roomInfo(pub: { on: boolean; name: string; city: string } | null): void;
   game(table: number, state: BaseState | null, serverNow: number): void;
 }
 
@@ -36,8 +41,8 @@ export class Net {
   // True after several failed attempts in a row: the server is down or the URL is wrong.
   get failing() { return this.status !== 'online' && this.retry >= 3; }
 
-  join(room: string, n: string, c: string) {
-    this.joinMsg = { t: 'join', room, n, c };
+  join(room: string, n: string, c: string, f?: string, tok?: string) {
+    this.joinMsg = { t: 'join', room, n, c, f, tok };
     if (!this.url) return;
     if (this.ws && this.ws.readyState === WebSocket.OPEN) this.send(this.joinMsg);
     else this.open();
@@ -65,6 +70,11 @@ export class Net {
       else if (m.t === 'voice') this.h.voice(m.id, m.audio, m.text, m.ms);
       else if (m.t === 'radio') this.h.radio(m);
       else if (m.t === 'voice_ok') this.h.voiceOk(m.n);
+      else if (m.t === 'rtc') this.h.rtc(m.from, m.data);
+      else if (m.t === 'knock') this.h.knock(m.kid, m.n);
+      else if (m.t === 'knock_res') this.h.knockRes(m.ok, m.room, m.name);
+      else if (m.t === 'kicked') this.h.kicked();
+      else if (m.t === 'room_info') this.h.roomInfo(m.pub);
       else if (m.t === 'game') this.h.game(m.table, m.state, m.now);
     };
     ws.onclose = () => {
@@ -96,6 +106,13 @@ export class Net {
   rpsStart() { this.send({ t: 'rps_start' }); }
   rpsPick(pick: RpsPick) { this.send({ t: 'rps_pick', pick }); }
   voice(audio: string, text: string, ms: number) { this.send({ t: 'voice', audio, text, ms }); }
+  rtc(to: string, data: unknown) { this.send({ t: 'rtc', to, data }); }
+  cam(on: boolean) { this.send({ t: 'cam', on }); }
+  roomPub(on: boolean, name: string, city: string, lat: number, lon: number) { this.send({ t: 'room_pub', on, name, city, lat, lon }); }
+  knockAt(id: string) { this.send({ t: 'knock', id }); }
+  knockAns(kid: string, ok: boolean) { this.send({ t: 'knock_ans', kid, ok }); }
+  kick(id: string) { this.send({ t: 'kick', id }); }
+  look(f: string, c: string) { if (this.joinMsg) { this.joinMsg = { ...this.joinMsg, f, c } as typeof this.joinMsg; } this.send({ t: 'look', f, c }); }
   radio(url: string, title: string, credit: string) { this.send({ t: 'radio', url, title, credit }); }
   gameStart(kind: GameKind) { this.send({ t: 'game_start', kind }); }
   gameAct(a: unknown) { this.send({ t: 'game_act', a }); }

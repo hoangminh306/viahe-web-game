@@ -233,3 +233,42 @@ export function openFootball() {
     }, (e) => failed(list, e));
   });
 }
+
+// ---------- vé số: latest results by region + which provinces draw on which day
+interface LDraw { date: string; weekday: string; provinces: { name: string; prizes: [string, string[]][] }[] }
+interface LRegion { id: string; name: string; time: string; draws: LDraw[] }
+const DAYS = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ Nhật'];
+export function openLottery() {
+  const body = open('Xổ số kiến thiết', 'Kết quả mới nhất và lịch quay trong tuần. Chỉ để xem, chơi có trách nhiệm nha.');
+  const list = el('div', 'ilist'); body.appendChild(list); loading(list);
+  api<{ regions: LRegion[] }>('/api/lottery').then(({ regions }) => {
+    list.remove();
+    tabs(body, regions.map((r) => [r.id, r.name] as [string, string]), (k, box) => {
+      const r = regions.find((x) => x.id === k)!;
+      const d = r.draws[0];
+      box.appendChild(el('h3', 'isec', `${d.weekday}, ${d.date} · quay lúc ${r.time}`));
+      for (const p of d.provinces) {
+        const card = el('div', 'lotto');
+        if (p.name) card.appendChild(el('b', 'lname', p.name));
+        const tbl = el('div', 'lgrid');
+        for (const [g, nums] of p.prizes) {
+          tbl.append(el('span', 'lg' + (g === 'ĐB' ? ' db' : ''), g === 'ĐB' ? 'Đặc biệt' : `Giải ${g}`), el('span', 'ln' + (g === 'ĐB' ? ' db' : ''), nums.join('  ·  ')));
+        }
+        card.appendChild(tbl); box.appendChild(card);
+      }
+      // schedule: provinces seen per weekday in the recent draws
+      const byDay = new Map<string, Set<string>>();
+      for (const dr of r.draws) { const s = byDay.get(dr.weekday) ?? new Set(); dr.provinces.forEach((p) => p.name && s.add(p.name)); byDay.set(dr.weekday, s); }
+      if ([...byDay.values()].some((s) => s.size)) {
+        box.appendChild(el('h3', 'isec', 'Lịch quay (theo các kỳ gần đây)'));
+        const sch = el('div', 'lsched');
+        for (const day of DAYS) {
+          const s = byDay.get(day); if (!s?.size) continue;
+          sch.append(el('b', '', day), el('span', '', [...s].join(', ')));
+        }
+        box.appendChild(sch);
+      } else box.appendChild(el('p', 'icredit', `${r.name} quay mỗi ngày lúc ${r.time}.`));
+      box.appendChild(el('p', 'icredit', 'Kết quả lấy từ xskt.com.vn. Dò lại với công ty xổ số trước khi lãnh thưởng.'));
+    });
+  }, (e) => failed(list, e));
+}

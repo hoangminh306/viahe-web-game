@@ -1,7 +1,8 @@
 // Café furniture, the café cat, and traffic.
 import type { Table, Seat } from '../config';
 import { type Ctx, rr, circle, ellipse, shadow, FONT } from './util';
-import { art } from './art';
+import { drawPerson, faceFor } from './people';
+import { art, hasArt } from './art';
 
 export function drawTable(ctx: Ctx, tb: Table) {
   if (art(ctx, 'table', tb.x, tb.y + 8)) return;
@@ -71,19 +72,55 @@ export function drawCat(ctx: Ctx, c: Cat, t: number, now: number) {
 }
 
 export interface Bike { x: number; y: number; dir: 1 | -1; v: number; body: string; helmet: string; pillion: boolean }
+// A scooter (xe tay ga) in side view with outlined parts, turning wheels, and its riders in helmets.
 export function drawBike(ctx: Ctx, b: Bike, darkness: number) {
   const { x, y, dir: d } = b;
-  ctx.fillStyle = '#111'; circle(ctx, x - 16, y, 7); ctx.fill(); circle(ctx, x + 16, y, 7); ctx.fill();
-  ctx.fillStyle = b.body; rr(ctx, x - 20, y - 16, 40, 12, 5); ctx.fill();
-  const rider = (rx: number, helmet: string) => {
-    ctx.fillStyle = '#4A4036'; ctx.fillRect(rx - 5, y - 26, 10, 12);
-    ctx.fillStyle = helmet; circle(ctx, rx, y - 32, 8); ctx.fill();
+  // painted traffic (bike-1 … bike-4 in art/), picked by the bike's colour so each one keeps its look
+  const k = `bike-${(b.body.charCodeAt(2) + b.helmet.charCodeAt(3)) % 4 + 1}`;
+  if (hasArt(k)) {
+    shadow(ctx, x, y + 9, 38, 5);
+    art(ctx, k, x, y + 11 + Math.abs(Math.sin(x / 9)) * 0.8, d < 0);
+    if (darkness > 0.2) { const g = ctx.createRadialGradient(x + 30 * d, y - 14, 2, x + 64 * d, y - 8, 60); g.addColorStop(0, 'rgba(255,241,192,.8)'); g.addColorStop(1, 'rgba(255,241,192,0)'); ctx.fillStyle = g; ctx.fillRect(x + (d > 0 ? 24 : -124), y - 44, 100, 70); }
+    return;
+  }
+  const OUT = '#3A2A22';
+  const line = (w = 1.4) => { ctx.strokeStyle = OUT; ctx.lineWidth = w; ctx.lineJoin = 'round'; ctx.stroke(); };
+  shadow(ctx, x, y + 9, 38, 5);
+  // riders first: they sit on the seat, the bike's front apron covers their legs
+  const seat = (rx: number, shirt: string, helmet: string, k: number) => {
+    ctx.save(); ctx.translate(rx, y - 14); ctx.scale(0.82 * d, 0.82);
+    drawPerson(ctx, { x: 0, y: 0, shirt, sitting: true, face: faceFor(shirt + helmet + k) }, 0);
+    // helmet (mũ bảo hiểm) over the hair
+    ctx.fillStyle = helmet; ctx.beginPath(); ctx.arc(0, -56, 16.5, Math.PI * 1.02, Math.PI * 1.98); ctx.closePath(); ctx.fill(); line(1.6);
+    ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.beginPath(); ctx.ellipse(-6, -66, 5, 2.2, -0.3, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = OUT; ctx.fillRect(8, -58, 9, 3);
+    ctx.restore();
   };
-  if (b.pillion) rider(x - 10 * d, '#E8DCC4');
-  rider(x + 2 * d, b.helmet);
+  if (b.pillion) seat(x - 15 * d, '#E8DCC4', '#F4F1E8', 2);
+  seat(x + 1 * d, b.helmet === '#FFFFFF' ? '#4A6FA5' : '#5A4A3A', b.helmet, 1);
+  // wheels with spokes that turn as it moves
+  const spin = (x / 7) * d;
+  for (const wx of [x - 24 * d, x + 24 * d]) {
+    ctx.fillStyle = '#1E1B18'; ctx.beginPath(); ctx.arc(wx, y, 10, 0, Math.PI * 2); ctx.fill(); line(1.2);
+    ctx.fillStyle = '#B9B2A6'; ctx.beginPath(); ctx.arc(wx, y, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#6B655C'; ctx.lineWidth = 1;
+    for (let i = 0; i < 3; i++) { const a = spin + i * 2.094; ctx.beginPath(); ctx.moveTo(wx, y); ctx.lineTo(wx + Math.cos(a) * 5, y + Math.sin(a) * 5); ctx.stroke(); }
+  }
+  // body: rear cowl, floorboard, front apron and handlebar
+  ctx.save(); ctx.translate(x, y); ctx.scale(1.4 * d, 1.4);
+  ctx.fillStyle = b.body;
+  ctx.beginPath(); ctx.moveTo(-26, -8); ctx.quadraticCurveTo(-27, -20, -12, -19); ctx.lineTo(-2, -19); ctx.lineTo(-2, -8); ctx.quadraticCurveTo(-14, -2, -26, -8); ctx.fill(); line();
+  ctx.fillStyle = '#3A332C'; ctx.beginPath(); ctx.roundRect(-20, -22, 18, 4, 2); ctx.fill(); line(1); // seat
+  ctx.fillStyle = '#4A433B'; ctx.beginPath(); ctx.roundRect(-4, -8, 14, 4, 2); ctx.fill(); line(1); // floorboard
+  ctx.fillStyle = b.body;
+  ctx.beginPath(); ctx.moveTo(9, -4); ctx.lineTo(13, -26); ctx.quadraticCurveTo(20, -27, 21, -20); ctx.lineTo(24, -6); ctx.quadraticCurveTo(18, 0, 9, -4); ctx.fill(); line();
+  ctx.strokeStyle = OUT; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(15, -27); ctx.lineTo(10, -32); ctx.stroke();
+  ctx.fillStyle = '#FFF4C8'; ctx.beginPath(); ctx.ellipse(22, -18, 2.4, 3.2, 0, 0, Math.PI * 2); ctx.fill(); line(1);
+  ctx.fillStyle = 'rgba(255,255,255,.3)'; ctx.beginPath(); ctx.ellipse(-16, -15, 6, 1.8, -0.1, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
   if (darkness > 0.2) {
-    const g = ctx.createRadialGradient(x + 26 * d, y - 8, 2, x + 60 * d, y - 4, 60);
+    const g = ctx.createRadialGradient(x + 26 * d, y - 14, 2, x + 60 * d, y - 8, 60);
     g.addColorStop(0, 'rgba(255,241,192,.8)'); g.addColorStop(1, 'rgba(255,241,192,0)');
-    ctx.fillStyle = g; ctx.fillRect(x + (d > 0 ? 20 : -120), y - 40, 100, 70);
+    ctx.fillStyle = g; ctx.fillRect(x + (d > 0 ? 20 : -120), y - 44, 100, 70);
   }
 }

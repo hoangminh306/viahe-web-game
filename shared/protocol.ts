@@ -42,11 +42,22 @@ export interface PlayerState {
   ty: number;
   seat: number | null;
   dr: number | null; // drink index in MENU
+  cam?: boolean; // camera bubble on
+  f?: string; // look code: skin, hair style, hair colour, eyes, nose, mouth, accessory (see FACE_RE)
 }
+// 7 characters, one per part; each is the option index as a base-36 digit
+export const FACE_RE = /^[0-9a-z]{7}$/;
 
 // client -> server
 export type ClientMsg =
-  | { t: 'join'; room: string; n: string; c: string }
+  | { t: 'join'; room: string; n: string; c: string; f?: string; tok?: string } // tok: random id kept in the browser, for kicks
+  | { t: 'look'; f: string; c: string }
+  | { t: 'rtc'; to: string; data: unknown } // WebRTC signalling for camera bubbles, relayed to one person
+  | { t: 'cam'; on: boolean }
+  | { t: 'room_pub'; on: boolean; name: string; city: string; lat: number; lon: number } // host: show the room on the map
+  | { t: 'knock'; id: string } // ask to join a public room (by its public id)
+  | { t: 'knock_ans'; kid: string; ok: boolean } // host: let them in or not
+  | { t: 'kick'; id: string } // host: ask someone to leave
   | { t: 'move'; x: number; y: number; tx: number; ty: number; seat: number | null }
   | { t: 'drink'; dr: number | null }
   | { t: 'say'; text: string }
@@ -90,8 +101,14 @@ export type ServerMsg =
   | { t: 'voice'; id: string; audio: string; text: string; ms: number }
   | { t: 'radio'; by: string; url: string; title: string; credit: string }
   | { t: 'game'; table: number; state: BaseState | null; now: number }
-  | { t: 'error'; code: 'full' | 'bad_room' | 'bad_name' | 'rate' | 'seat_taken' | 'rps_alone' | 'rps_busy' | 'rps_not_seated' | 'photo_busy' | 'photo_not_seated' | 'game_busy' | 'game_need_more' | 'game_not_seated' | 'voice_bad' }
-  | { t: 'voice_ok'; n: number }; // how many others the clip went to
+  | { t: 'error'; code: 'full' | 'bad_room' | 'bad_name' | 'rate' | 'seat_taken' | 'rps_alone' | 'rps_busy' | 'rps_not_seated' | 'photo_busy' | 'photo_not_seated' | 'game_busy' | 'game_need_more' | 'game_not_seated' | 'voice_bad' | 'banned' | 'knock_gone' | 'knock_wait' }
+  | { t: 'voice_ok'; n: number }
+  | { t: 'rtc'; from: string; data: unknown }
+  | { t: 'knock'; kid: string; n: string } // to the host
+  | { t: 'knock_res'; ok: boolean; room?: string; name: string } // to the visitor
+  | { t: 'kicked' }
+  | { t: 'room_info'; pub: { on: boolean; name: string; city: string } | null };
+export interface PublicRoom { id: string; name: string; city: string; lat: number; lon: number; n: number } // how many others the clip went to
 
 export interface PhotoPart { id: string; n: string; c: string; seat: number | null; dr: number | null; img: string | null }
 export interface Photo { id: string; table: number; at: number; parts: PhotoPart[] }

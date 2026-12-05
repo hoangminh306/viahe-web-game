@@ -145,7 +145,46 @@ async function football(which: string) {
   });
 }
 
+// ---------- xổ số kiến thiết: results by region from xskt.com.vn RSS; the weekly schedule is read off the recent draws
+const LOTTO = [
+  { id: 'mn', name: 'Miền Nam', time: '16:15', url: 'https://xskt.com.vn/rss-feed/mien-nam-xsmn.rss' },
+  { id: 'mt', name: 'Miền Trung', time: '17:15', url: 'https://xskt.com.vn/rss-feed/mien-trung-xsmt.rss' },
+  { id: 'mb', name: 'Miền Bắc', time: '18:15', url: 'https://xskt.com.vn/rss-feed/mien-bac-xsmb.rss' },
+];
+export function parseLotto(xml: string) {
+  const draws: { date: string; weekday: string; provinces: { name: string; prizes: [string, string[]][] }[] }[] = [];
+  const seen = new Set<string>();
+  for (const m of xml.matchAll(/<item\b[\s\S]*?<\/item>/g)) {
+    const tag = (t: string) => { const x = m[0].match(new RegExp(`<${t}\\b[^>]*>([\\s\\S]*?)</${t}>`)); return x ? unxml(x[1]) : ''; };
+    const title = tag('title'), desc = tag('description');
+    const d = title.match(/(\d{1,2}\/\d{1,2})(?:\/\d{4})?\s*\(([^)]+)\)/);
+    if (!d || seen.has(d[1])) continue;
+    seen.add(d[1]);
+    const blocks = desc.includes('[') ? [...desc.matchAll(/\[([^\]]+)\]([^[]*)/g)].map((b) => [b[1].trim(), b[2]] as const) : [['', desc] as const];
+    const provinces = blocks.map(([name, body]) => {
+      const prizes: [string, string[]][] = [];
+      for (const p of body.matchAll(/(ĐB|\d)\s*:\s*([\d\s-]+?)(?=\s*(?:ĐB|\d)\s*:|$)/g)) prizes.push([p[1], p[2].split('-').map((x) => x.trim()).filter(Boolean)]);
+      return { name, prizes };
+    }).filter((p) => p.prizes.length);
+    if (provinces.length) draws.push({ date: d[1], weekday: d[2].trim(), provinces });
+    if (draws.length >= 8) break;
+  }
+  return draws;
+}
+async function lottery() {
+  return cached('lotto', 15 * 60_000, async () => {
+    const res = await Promise.allSettled(LOTTO.map(async (r) => ({ id: r.id, name: r.name, time: r.time, draws: parseLotto(await get(r.url, 'text') as string) })));
+    const regions = res.flatMap((r) => (r.status === 'fulfilled' && r.value.draws.length ? [r.value] : []));
+    if (!regions.length) throw new Error('no lottery data');
+    return { regions };
+  });
+}
+
 // GET /api/news, /api/radio?set=vn, /api/music?tag=lofi, /api/football?l=vn|epl|ucl|laliga
+// public rooms for the map come from the game server itself
+let listRooms: () => unknown[] = () => [];
+export function setRoomLister(f: () => unknown[]) { listRooms = f; }
+
 export async function handleApi(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
   const u = new URL(req.url ?? '/', 'http://x');
   if (!u.pathname.startsWith('/api/')) return false;
@@ -155,9 +194,11 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
   };
   try {
     switch (u.pathname) {
+      case '/api/rooms': res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', 'cache-control': 'no-store' }); res.end(JSON.stringify(listRooms())); return true;
       case '/api/news': send(200, await news()); break;
       case '/api/radio': send(200, await radio(u.searchParams.get('set') ?? 'vn')); break;
       case '/api/music': send(200, await music(u.searchParams.get('tag') ?? 'lofi')); break;
+      case '/api/lottery': send(200, await lottery()); break;
       case '/api/football': send(200, await football(u.searchParams.get('l') ?? 'vn')); break;
       default: send(404, { error: 'not found' });
     }

@@ -6,6 +6,7 @@ import { dovui } from './dovui.ts';
 import { oanquan } from './oanquan.ts';
 import { cotuong } from './cotuong.ts';
 import { tienlen } from './tienlen.ts';
+import { covua } from './covua.ts';
 import type { BaseState, Engine, GameKind } from './types.ts';
 
 export const ENGINES: Record<GameKind, Engine<BaseState>> = {
@@ -17,6 +18,7 @@ export const ENGINES: Record<GameKind, Engine<BaseState>> = {
   oanquan: oanquan as unknown as Engine<BaseState>,
   cotuong: cotuong as unknown as Engine<BaseState>,
   tienlen: tienlen as unknown as Engine<BaseState>,
+  covua: covua as unknown as Engine<BaseState>,
 };
 export const isGameKind = (k: unknown): k is GameKind => typeof k === 'string' && k in ENGINES;
 export type { GameKind, BaseState } from './types.ts';

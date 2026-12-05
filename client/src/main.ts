@@ -2,10 +2,10 @@
 import { W, H, WALK, TABLES, SEATS, COUNTER, MENU, SHIRTS, CITIES } from './config';
 import { ROOM_RE, skyLabel, type PlayerState, type RoomWeather, type EmoteKind } from '../../shared/protocol';
 import { rand, pick } from './draw/util';
-import { drawPerson, drawCup, drawNameTag, drawBubble } from './draw/people';
+import { drawPerson, drawCup, drawNameTag, drawBubble, faceFrom, faceFor, faceCode, FACE_KEYS, FACE_OPTS, type Face } from './draw/people';
 import { paintStreet, drawSky, drawStreet, drawTree, drawNightLights } from './draw/street';
 import { drawTable, drawStool, drawCat, drawBike, type Bike } from './draw/props';
-import { loadArt } from './draw/art';
+import { loadArt, hasArt } from './draw/art';
 import { drawVendor, VENDORS, type VendorDef } from './draw/vendors';
 import { Net } from './net';
 import { fetchWeather, locate, simulated, darkness, type Place } from './weather';
@@ -14,7 +14,9 @@ import { QUE, drawQue, renderQueCard, drawCards, meaning, SUITS, RANKS, POSITION
 import { RpsPanel, resolveLocal, randomPick, PICK_MS } from './games/rps';
 import { drawHandBadge } from './draw/hands';
 import { ALTAR, TELLER, RADIO, NEWS, BOARD, drawAltar, drawTeller, drawShake, burst, drawBits, drawRadio, drawNewsStand, drawBoard } from './draw/spots';
-import { setApiBase, initRadio, onRadio, openRadio, openNews, openFootball, primeFootball, nextVN, vnName, playing as radioOn } from './street-info';
+import { Cams, drawCamBubble } from './cam';
+import { initRooms, setRoomInfo, onKnock, renderPeople, token } from './rooms';
+import { setApiBase, initRadio, onRadio, openRadio, openNews, openFootball, openLottery, primeFootball, nextVN, vnName, playing as radioOn } from './street-info';
 import { snapSelfie, renderPhoto, preloadSegmenter } from './games/photo';
 import { ensurePermission } from './permission';
 import { PushToTalk, play } from './voice';
@@ -69,13 +71,18 @@ interface Actor {
   lines?: string[]; next?: number; hidden?: boolean;
   jumpAt?: number; shakeAt?: number; pending?: 'xam' | 'bai' | null; talkUntil?: number;
   arrive?: Arrival | null; riding?: boolean;
+  f?: string; // look code
+  cam?: boolean;
 }
 const actor = (o: Partial<Actor> & Pick<Actor, 'id' | 'n' | 'c' | 'kind'>): Actor => ({
   x: 560, y: 300, tx: 560, ty: 300, seat: null, goSeat: null, dr: null, say: '', sayAt: -1e9, emo: '', emoAt: -1e9, ...o,
 });
 
+// every actor's look: chosen ones from their code, everyone else gets a stable random one from their name
+const faceOf = (a: Actor) => faceFrom(a.f) ?? faceFor(a.n || a.id);
 const spawnX = Math.round(rand(470, 660));
 const me = actor({ id: 'me', n: store.get('vh_n') ?? '', c: store.get('vh_c') ?? SHIRTS[0], kind: 'me', x: spawnX, tx: spawnX, y: 300 + Math.round(rand(0, 30)) });
+me.f = store.get('vh_face') ?? faceCode(faceFor(String(Math.random())));
 me.ty = me.y;
 const bots: Actor[] = [
   actor({ id: 'b1', n: 'Chú Tư', c: '#6B5B45', kind: 'npc', x: 200, tx: 200, lines: ['Trời nay oi quá ha', 'Ly đen đá như cũ nghen', 'Hồi đó quán vỉa hè đông lắm'] }),
@@ -173,10 +180,13 @@ const net = new Net(serverUrl, {
       seen.add(p.id);
       let a = peers.get(p.id);
       if (!a) { a = actor({ id: p.id, n: p.n, c: p.c, kind: 'player', x: p.x, y: p.y }); peers.set(p.id, a); }
-      a.n = p.n; a.c = p.c; a.tx = p.tx; a.ty = p.ty; a.seat = p.seat; a.dr = p.dr; a.goSeat = null;
+      if (a.cam && !p.cam) cams.gone(p.id);
+      a.n = p.n; a.c = p.c; a.f = p.f; a.cam = p.cam; a.tx = p.tx; a.ty = p.ty; a.seat = p.seat; a.dr = p.dr; a.goSeat = null;
       if (Math.hypot(a.x - p.x, a.y - p.y) > 120) { a.x = p.x; a.y = p.y; }
     }
     for (const id of [...peers.keys()]) if (!seen.has(id)) peers.delete(id);
+    cams.sync([...peers.keys()]);
+    renderPeople([...peers.values()].map((a) => ({ id: a.id, n: a.n, c: a.c })), isHost, kickAsk);
     chips();
   },
   say(id, text) { const a = peers.get(id); if (a) sayOn(a, text); },
@@ -195,6 +205,9 @@ const net = new Net(serverUrl, {
     if (code === 'game_need_more') sayOn(staff, 'Trò này cần thêm người ngồi cùng bàn nha!');
     if (code === 'game_not_seated') sayOn(staff, 'Ngồi vào bàn rồi mới chơi được nha!');
     if (code === 'voice_bad') { miclbl.textContent = 'Giữ để nói'; sayOn(staff, 'Máy chủ không nhận được đoạn ghi âm đó, nói lại ngắn hơn chút nha!'); }
+    if (code === 'banned') sayOn(staff, 'Phòng đó vừa mời bạn ra, chờ 10 phút rồi quay lại nha.');
+    if (code === 'knock_gone') sayOn(staff, 'Quán đó đóng cửa mất rồi!');
+    if (code === 'knock_wait') sayOn(staff, 'Đã gõ cửa, chờ chủ quán trả lời nha…');
     if (code === 'photo_busy') sayOn(staff, 'Đợi xíu rồi chụp tấm nữa nha!');
     if (code === 'photo_not_seated') sayOn(staff, 'Ngồi vào bàn rồi chụp cho đẹp nha!');
     if (code === 'rps_busy') sayOn(staff, 'Bàn này đang oẳn tù tì rồi đó!');
@@ -213,6 +226,17 @@ const net = new Net(serverUrl, {
     if (mine) { gameTable = table; overlay.show(state); }
     else if (state.over && state.winner) { const a = actorOf(state.winner); if (a && !a.jumpAt) { a.jumpAt = now(); } }
   },
+  rtc(from, data) { void cams.signal(from, data); },
+  knock(kid, n) { sayOn(staff, `${n} đang gõ cửa nè!`); onKnock(kid, n, (ok) => net.knockAns(kid, ok)); },
+  knockRes(ok, room, name) {
+    if (ok && room) { $('mapov').classList.remove('on'); sayOn(staff, `Được mời vào ${name || 'quán'} rồi, đi thôi!`); history.replaceState(null, '', `#${room}`); enterRoom(room); }
+    else sayOn(staff, 'Chủ quán chưa cho vào, thử quán khác nha!');
+  },
+  kicked() {
+    sayOn(staff, 'Chủ phòng đã mời bạn ra. Mình qua phòng riêng của bạn nha.');
+    const c = `ban-${Math.random().toString(36).slice(2, 6)}`; history.replaceState(null, '', `#${c}`); enterRoom(c);
+  },
+  roomInfo(p) { setRoomInfo(p); },
   voiceOk(n) {
     miclbl.textContent = n ? `Đã gửi tới ${n} người` : 'Phòng chưa có ai khác';
     setTimeout(() => { if (!ptt.recording) miclbl.textContent = 'Giữ để nói'; }, 2000);
@@ -228,7 +252,8 @@ const net = new Net(serverUrl, {
     a.talkUntil = now() + ms;
     sayOn(a, text || '🎤 …');
   },
-});
+});const cams = new Cams((to, d) => net.rtc(to, d), (on) => { net.cam(on); camBtn(); });
+
 function pushMove(force = false) {
   if (!me.n) return;
   if (me.arrive) { const to = me.arrive.to; net.move(to.x, to.y, to.x, to.y, null, force); return; } // others animate the ride themselves
@@ -376,7 +401,7 @@ function render(t: number) {
   const staffOut = staff.y > STAFF_DOOR.y - 30;
   const drawStaff = () => {
     drawPerson(ctx, { x: staff.x, y: staff.y, shirt: '#2E5E3E', apron: true, hair: '#17140F', walking: !!staff.task }, t);
-    if (staff.task?.cup) drawCup(ctx, staff.x + 14, staff.y - 26, staff.task.cup);
+    if (staff.task?.cup) drawCup(ctx, staff.x + 14, staff.y - 18, staff.task.cup);
     if (staff.task?.kind === 'bill') { ctx.fillStyle = '#FFFDF7'; ctx.fillRect(staff.x + 8, staff.y - 34, 12, 16); ctx.fillStyle = '#C46A2B'; ctx.fillRect(staff.x + 10, staff.y - 30, 8, 2); ctx.fillRect(staff.x + 10, staff.y - 26, 6, 2); }
   };
   if (!staffOut) drawStaff();
@@ -389,17 +414,19 @@ function render(t: number) {
   const people = [me, ...bots.filter((b) => !b.hidden), ...peers.values()].filter((p) => p.n);
   parked.forEach((pk) => ents.push({ y: pk.y, f: () => drawParked(ctx, pk) }));
   for (const p of people) {
-    if (p.arrive) { const a = p.arrive; ents.push({ y: p.riding ? a.by + 10 : p.y, f: () => { drawArrival(ctx, a, p.c, t, !!p.riding); if (!p.riding) drawPerson(ctx, { x: p.x, y: p.y, shirt: p.c, walking: true }, t); } }); continue; }
+    if (p.arrive) { const a = p.arrive; ents.push({ y: p.riding ? a.by + 10 : p.y, f: () => { drawArrival(ctx, a, p.c, t, !!p.riding, faceOf(p)); if (!p.riding) drawPerson(ctx, { x: p.x, y: p.y, shirt: p.c, walking: true, face: faceOf(p) }, t); } }); continue; }
     const sit = isSitting(p);
     const emote = n - p.emoAt < 2200 ? p.emo : '';
     const walking = Math.hypot(p.tx - p.x, p.ty - p.y) > 2;
     const ja = n - (p.jumpAt ?? -1e9);
     const lift = ja < 2400 ? Math.abs(Math.sin((ja / 400) * Math.PI)) * 28 : 0;
-    ents.push({ y: p.y, f: () => drawPerson(ctx, { x: p.x, y: p.y, shirt: p.c, sitting: sit && lift === 0, walking, emote: lift ? 'wave' : isEmoji(emote) ? '' : emote, hair: p.kind === 'npc' ? '#4A3A2C' : undefined, aodai: tet, lift }, t) });
+    ents.push({ y: p.y, f: () => drawPerson(ctx, { x: p.x, y: p.y, shirt: p.c, sitting: sit && lift === 0, walking, emote: lift ? 'wave' : isEmoji(emote) ? '' : emote, hair: p.kind === 'npc' ? '#4A3A2C' : undefined, aodai: tet, lift, face: faceOf(p) }, t) });
     if (p.dr !== null && sit && MENU[p.dr]) {
       const s = SEATS[p.seat!], tb = TABLES[s.t];
       const cx = tb.x + (s.x - tb.x) * 0.45;
-      ents.push({ y: tb.y - 0.9, f: () => drawCup(ctx, cx, tb.y - 20, MENU[p.dr!].color) });
+      // on the painted table the top sits higher than on the code one
+      const cy = hasArt('table') ? tb.y - 27 + (s.y > tb.y ? 3 : s.y < tb.y - 10 ? -3 : 0) : tb.y - 22;
+      ents.push({ y: tb.y - 0.9, f: () => drawCup(ctx, cx, cy, MENU[p.dr!].color) });
     }
   }
   ents.push({ y: cat.pose === 'sit' && cat.seat !== null ? SEATS[cat.seat].y + 0.2 : cat.y, f: () => drawCat(ctx, cat, t, n) });
@@ -446,6 +473,11 @@ function render(t: number) {
   }
   for (const p of people) drawNameTag(ctx, p.x, p.y, p.kind === 'me' ? `${p.n} (bạn)` : p.n, p.kind);
   for (const p of people) drawBubble(ctx, p.x, (isSitting(p) ? p.y - 10 : p.y) - 70, p.say, n - p.sayAt);
+  // camera bubbles above heads
+  for (const a of [me, ...peers.values()]) {
+    const v = cams.videos.get(a === me ? 'me' : a.id); if (!v || a.hidden || a.arrive) continue;
+    drawCamBubble(ctx, v, a.x, (isSitting(a) ? a.y - 10 : a.y) - 98);
+  }
   drawBubble(ctx, staff.x, staff.y - 70, staff.say, n - staff.sayAt);
   drawBubble(ctx, cat.x + 14, cat.y - 34, cat.say, n - cat.sayAt);
   drawBubble(ctx, teller.x, teller.y - 90, teller.say, n - teller.sayAt);
@@ -547,7 +579,8 @@ function tap(e: PointerEvent) {
   if (bongda() && p.x > TV.x - 6 && p.x < TV.x + TV.w + 6 && p.y > TV.y - 6 && p.y < TV.y + TV.h + 14) { const l = pick(CHEERS); sayOn(me, l); net.say(l); return; }
   if (vendor && Math.abs(p.x - vendor.x) < 60 && p.y > 360) {
     sayOn(me, vendor.def.buy); net.say(vendor.def.buy);
-    const v = vendor; setTimeout(() => { if (vendor === v) sayOn(v, v.def.reply); }, 1200);
+    const v = vendor; setTimeout(() => { if (vendor === v) sayOn(v, v.def.kind === 'veso' ? 'Kết quả chiều nay đây con, dò đi!' : v.def.reply); }, 1200);
+    if (v.def.kind === 'veso') setTimeout(openLottery, 900);
     return;
   }
   let best: (typeof SEATS)[number] | null = null, bd = 26;
@@ -755,6 +788,7 @@ function radialItems(sub = false): RItem[] {
     { k: 'g:dovui', label: 'Đố vui Việt Nam' },
     { k: 'g:oanquan', label: 'Ô ăn quan', off: mates < 2 && net.online },
     { k: 'g:cotuong', label: 'Cờ tướng', off: mates < 2 && net.online },
+    { k: 'g:covua', label: 'Cờ vua', off: mates < 2 && net.online },
     { k: 'g:tienlen', label: 'Tiến lên (chỉ tính hạng)', off: mates < 2 && net.online },
     { k: 'back', label: '‹ Quay lại' },
   ];
@@ -763,6 +797,7 @@ function radialItems(sub = false): RItem[] {
   else if (me.seat !== null) it.push({ k: 'games', label: 'Trò chơi ›' });
   if (me.seat !== null) it.push({ k: 'photo', label: 'Chụp hình' });
   if (me.dr !== null) it.push({ k: 'bill', label: 'Tính tiền' });
+  it.push({ k: 'look', label: 'Đổi diện mạo' });
   return it;
 }
 // The menu is a column of pills next to my character (left side when near the right edge).
@@ -803,6 +838,7 @@ function doRadial(k: string) {
   } else if (k === 'games') radial = { at: now(), items: radialItems(true) };
   else if (k === 'back') radial = { at: now(), items: radialItems() };
   else if (k === 'regame') overlay.reopen();
+  else if (k === 'look') openLook();
   else if (k.startsWith('g:')) startGame(k.slice(2) as GameKind);
   else if (k === 'rps') startRps();
   else if (k === 'photo') startPhoto();
@@ -829,7 +865,7 @@ const overlay = new GameOverlay(gctx, (s: BaseState) => {
   // Closing a 2-player game you're in counts as giving up; offline games just stop.
   if (!s || s.over) return;
   const mine = s.players.includes(gctx.me);
-  if (mine && (s.kind === 'caro' || s.kind === 'hockey' || s.kind === 'oanquan' || s.kind === 'cotuong')) gctx.act({ quit: true });
+  if (mine && (s.kind === 'caro' || s.kind === 'hockey' || s.kind === 'oanquan' || s.kind === 'cotuong' || s.kind === 'covua')) gctx.act({ quit: true });
   else if (local) { local.stop(); local = null; overlay.close(); }
 });
 function startGame(kind: GameKind) {
@@ -1006,7 +1042,7 @@ let roomCode = roomFromHash();
 function enterRoom(code: string) {
   roomCode = code; peers.clear(); isHost = true; roomW = null;
   $('roomc').textContent = `Mã phòng: ${code}`;
-  if (me.n) net.join(code, me.n, me.c);
+  if (me.n) net.join(code, me.n, me.c, me.f, token());
   chips();
 }
 $('roomf').addEventListener('submit', (e) => {
@@ -1021,6 +1057,66 @@ $('copyb').addEventListener('click', () => {
   const link = `${location.origin}${location.pathname}#${roomCode}`;
   navigator.clipboard.writeText(link).then(() => ($('copyb').textContent = 'Đã copy!'), () => ($('copyb').textContent = roomCode));
   setTimeout(() => ($('copyb').textContent = 'Copy link mời'), 2000);
+});
+
+// ---------- character creator: live preview + one row per part
+const LOOK_LABEL: Record<(typeof FACE_KEYS)[number], string> = { skin: 'Màu da', hair: 'Kiểu tóc', hairColor: 'Màu tóc', eyes: 'Mắt', nose: 'Mũi', mouth: 'Miệng', acc: 'Phụ kiện' };
+let draft = faceFrom(me.f) ?? faceFor(me.n);
+let lookAnim = 0;
+function openLook(initial?: Face) {
+  draft = initial ? { ...initial } : faceFrom(me.f) ?? faceFor(me.n);
+  const rows = $('lookrows'); rows.textContent = '';
+  for (const k of FACE_KEYS) {
+    const opts = FACE_OPTS[k] as readonly string[];
+    const row = document.createElement('div'); row.className = 'lrow';
+    const lbl = document.createElement('span'); lbl.className = 'llbl'; lbl.textContent = LOOK_LABEL[k];
+    row.appendChild(lbl);
+    if (k === 'skin' || k === 'hairColor') {
+      const sws = document.createElement('div'); sws.className = 'lsw';
+      opts.forEach((c, i) => {
+        const b = document.createElement('button'); b.type = 'button'; b.style.background = c; b.setAttribute('aria-label', `${LOOK_LABEL[k]} ${i + 1}`);
+        b.setAttribute('aria-pressed', String(draft[k] === i));
+        b.onclick = () => { draft[k] = i; sws.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); };
+        sws.appendChild(b);
+      });
+      row.appendChild(sws);
+    } else {
+      const prev = document.createElement('button'), next = document.createElement('button'), val = document.createElement('b');
+      prev.type = next.type = 'button'; prev.textContent = '‹'; next.textContent = '›'; prev.className = next.className = 'lstep';
+      prev.setAttribute('aria-label', `${LOOK_LABEL[k]} trước`); next.setAttribute('aria-label', `${LOOK_LABEL[k]} sau`);
+      const show = () => { val.textContent = opts[draft[k]]; };
+      prev.onclick = () => { draft[k] = (draft[k] + opts.length - 1) % opts.length; show(); };
+      next.onclick = () => { draft[k] = (draft[k] + 1) % opts.length; show(); };
+      show(); row.append(prev, val, next);
+    }
+    rows.appendChild(row);
+  }
+  replay('lookov');
+  cancelAnimationFrame(lookAnim);
+  const cvp = $<HTMLCanvasElement>('lookcv'), g = cvp.getContext('2d')!;
+  const tick = (ms: number) => {
+    if (!$('lookov').classList.contains('on')) return;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cvp.width, cvp.height);
+    g.fillStyle = '#E8DCC4'; g.beginPath(); g.ellipse(160, 352, 90, 20, 0, 0, Math.PI * 2); g.fill();
+    g.setTransform(4.2, 0, 0, 4.2, 160, 352);
+    const t = ms / 1000;
+    drawPerson(g, { x: 0, y: 0, shirt: me.c, face: draft, emote: Math.floor(t / 3) % 3 === 2 ? 'wave' : '' }, t);
+    lookAnim = requestAnimationFrame(tick);
+  };
+  lookAnim = requestAnimationFrame(tick);
+}
+$('lookb').addEventListener('click', () => openLook());
+$('lookrnd').addEventListener('click', () => {
+  const f = { ...draft };
+  for (const k of FACE_KEYS) f[k] = Math.floor(Math.random() * FACE_OPTS[k].length);
+  if (Math.random() < 0.5) f.acc = 0;
+  openLook(f);
+});
+$('looksave').addEventListener('click', () => {
+  me.f = faceCode(draft); store.set('vh_face', me.f);
+  if (me.n) net.look(me.f, me.c);
+  $('lookov').classList.remove('on');
+  sayOn(me, 'Nhìn mới chưa nè!');
 });
 
 // ---------- hello dialog
@@ -1069,7 +1165,7 @@ primeFootball(); setInterval(primeFootball, 30 * 60 * 1000);
 
 // test hook: #dev in the URL lets automated checks start a table game without clicking the canvas menu
 if (location.hash.includes('dev')) (window as unknown as { vh: unknown }).vh = {
-  startGame, pickDeck, view,
+  startGame, pickDeck, view, openLottery, vendorOn: () => !!vendor && vendor.x > 120 && vendor.x < 800,
   sit(id?: number) { // a given seat, or the first seat at a table with an NPC that nobody else is using
     const used = new Set(bots.flatMap((b) => [b.seat, b.goSeat]));
     const s = id !== undefined ? SEATS[id] : SEATS.find((x) => !used.has(x.id) && bots.some((b) => b.seat !== null && SEATS[b.seat].t === x.t)) ?? SEATS.find((x) => !used.has(x.id))!;
@@ -1083,3 +1179,55 @@ $('emot').addEventListener('click', () => {
   $('emot').setAttribute('aria-expanded', String(open));
 });
 $('emojis').addEventListener('click', () => { if (view.mobile) { document.body.classList.remove('emo-open'); $('emot').setAttribute('aria-expanded', 'false'); } });
+
+// ---------- camera bubble toggle
+function camBtn() { const b = $('camb'); b.classList.toggle('on', cams.on); b.setAttribute('aria-pressed', String(cams.on)); $('camlbl').textContent = cams.on ? 'Tắt camera' : 'Bật camera'; }
+$('camb').addEventListener('click', async () => {
+  if (cams.on) { cams.stop(); sayOn(me, 'Tắt camera rồi nha'); return; }
+  if (!(await ensurePermission('camera'))) return;
+  if (await cams.start([...peers.keys()])) sayOn(me, peers.size ? 'Mọi người thấy mình hông?' : 'Camera bật rồi, rủ bạn vào phòng thấy nhau nha!');
+  else sayOn(staff, 'Không mở được camera, bạn kiểm tra quyền camera của trình duyệt nha!');
+});
+
+// ---------- room map, knocks and kicks
+function kickAsk(id: string, n: string) {
+  if (!confirm(`Mời ${n} ra khỏi phòng? Người này không vào lại được trong 10 phút.`)) return;
+  net.kick(id); sayOn(staff, `Đã mời ${n} ra rồi.`);
+}
+initRooms({
+  apiBase: () => (serverUrl ? serverUrl.replace(/^ws/, 'http').replace(/\/$/, '') : null),
+  isHost: () => isHost,
+  online: () => net.online,
+  place: () => place,
+  publish: (on, name) => net.roomPub(on, name, place.name, place.lat, place.lon),
+  knock: (id) => net.knockAt(id),
+  say: (l) => sayOn(staff, l),
+});
+
+// ---------- page background: a few presets, or the player's own picture (kept only in this browser)
+const bgsel = $<HTMLSelectElement>('bgsel'), bgfile = $<HTMLInputElement>('bgfile');
+function applyBg(k: string) {
+  document.body.dataset.bg = k;
+  const img = k === 'anh' ? store.get('vh_bgimg') : null;
+  document.body.style.backgroundImage = img ? `linear-gradient(rgba(23,20,15,.15),rgba(23,20,15,.15)),url("${img}")` : '';
+  bgsel.value = k;
+}
+applyBg(store.get('vh_bg') ?? 'kem');
+bgsel.addEventListener('change', () => {
+  if (bgsel.value === 'anh' && !store.get('vh_bgimg')) { bgfile.click(); return; }
+  store.set('vh_bg', bgsel.value); applyBg(bgsel.value);
+});
+bgsel.addEventListener('click', () => { if (bgsel.value === 'anh') bgfile.click(); });
+bgfile.addEventListener('change', async () => {
+  const f = bgfile.files?.[0]; bgfile.value = '';
+  if (!f) { applyBg(store.get('vh_bg') ?? 'kem'); return; }
+  // shrink to at most 1600px wide so it fits in the browser's storage
+  const bmp = await createImageBitmap(f).catch(() => null);
+  if (!bmp) { sayOn(staff, 'Ảnh này không mở được, thử ảnh khác nha!'); return; }
+  const k = Math.min(1, 1600 / bmp.width), c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
+  const url = c.toDataURL('image/jpeg', 0.8);
+  try { localStorage.setItem('vh_bgimg', url); } catch { sayOn(staff, 'Ảnh hơi nặng, chọn ảnh nhỏ hơn nha!'); return; }
+  store.set('vh_bg', 'anh'); applyBg('anh'); sayOn(staff, 'Nền mới đẹp ghê!');
+});

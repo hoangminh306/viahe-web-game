@@ -24,17 +24,22 @@
     <p class="lbl">Nói chuyện</p>
     <form class="row" id="chatf"><input id="msg" maxlength="80" placeholder="Nói gì đó với cả quán…" autocomplete="off"><button class="btn pri" type="submit">Gửi</button></form>
     <div class="row mt"><button class="mic" id="micb" type="button" aria-label="Giữ để nói"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span id="miclbl">Giữ để nói</span></button>
+    <button class="camb" id="camb" type="button" aria-pressed="false">📷 <span id="camlbl">Bật camera</span></button>
     <button class="emot" id="emot" type="button" aria-label="Mở emoji" aria-expanded="false">😊</button>
     <div class="emojis" id="emojis" role="group" aria-label="Thả emoji"></div></div>
   </div>
   <div class="panel">
     <p class="lbl">Phòng của bạn</p>
     <div class="row"><span class="chip" id="roomc">…</span><button class="btn" type="button" id="copyb">Copy link mời</button></div>
+    <div class="plist" id="plist" hidden></div>
+    <div class="row mt"><button class="btn" type="button" id="mapb">🗺️ Bản đồ quán</button></div>
     <form class="row mt" id="roomf"><input id="roomi" maxlength="30" placeholder="Nhập mã phòng của bạn bè"><button class="btn" type="submit">Vào</button></form>
     <div class="row mt">
       <select id="citysel" aria-label="Thành phố"></select>
       <button class="btn" type="button" id="locb">Dùng vị trí của tôi</button>
       <select id="decsel" aria-label="Trang trí"><option value="auto">Trang trí: tự động</option><option value="tet">Trang trí: Tết</option><option value="trungthu">Trang trí: Trung thu</option><option value="bongda">Mùa bóng đá</option><option value="none">Trang trí: thường</option></select>
+      <select id="bgsel" aria-label="Nền trang"><option value="kem">Nền: kem</option><option value="gach">Nền: gạch bông</option><option value="la">Nền: lá chuối</option><option value="dem">Nền: đêm Sài Gòn</option><option value="tet">Nền: Tết đỏ</option><option value="anh">Nền: ảnh của tôi…</option></select>
+      <input type="file" id="bgfile" accept="image/*" hidden>
       <select id="wsel" aria-label="Thời tiết"><option value="auto">Thời tiết thật</option><option value="sun">Thử: Nắng</option><option value="cloud">Thử: Âm u</option><option value="rain">Thử: Mưa</option></select>
     </div>
   </div>
@@ -44,8 +49,21 @@
 <div class="ov" id="hello"><div class="dlg">
   <h2>Ghé VIAHE ngồi chút nha</h2><p>Bạn tên gì, mặc áo màu gì?</p>
   <form id="hf"><input id="nm" maxlength="16" placeholder="Tên của bạn" class="full" required>
-  <div class="sw" id="sw"></div><button class="btn pri full" type="submit">Vào quán</button></form>
+  <div class="sw" id="sw"></div><button class="btn full mt" type="button" id="lookb">🎨 Chọn tóc, mắt, mũi…</button><button class="btn pri full mt" type="submit">Vào quán</button></form>
 </div></div>
+<div class="ov" id="lookov"><div class="dlg reveal lookdlg">
+  <button class="x" type="button" data-close aria-label="Đóng">×</button>
+  <h2>Tạo nhân vật</h2><p class="small">Chọn từng phần, nhân vật bên cạnh đổi theo.</p>
+  <div class="lookwrap"><canvas id="lookcv" width="320" height="400" aria-label="Xem trước nhân vật"></canvas><div id="lookrows"></div></div>
+  <div class="row mt"><button class="btn" type="button" id="lookrnd">🎲 Ngẫu nhiên</button><button class="btn pri" type="button" id="looksave">Xong</button></div>
+</div></div>
+<div class="ov" id="mapov"><div class="dlg reveal mapdlg">
+  <button class="x" type="button" data-close aria-label="Đóng">×</button>
+  <h2>Bản đồ quán</h2><p class="small" id="mapcount">Đang tìm quán…</p>
+  <div id="mapbox"></div>
+  <div id="mappub" class="mt"></div>
+</div></div>
+<div id="knocks" aria-live="polite"></div>
 <div class="ov" id="travelov"><div class="dlg reveal">
   <h2>Bạn đến quán bằng gì?</h2><p>Chọn một cách, lát nữa bạn sẽ thấy mình tới quán.</p>
   <div class="travel">

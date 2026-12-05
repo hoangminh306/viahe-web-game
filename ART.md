@@ -75,3 +75,11 @@ Sprite sheet in the same 2D cozy chibi style as the attached image: thick rounde
 ```
 
 Mẹo: nếu ra hình có chữ hay logo, thêm "absolutely no text" vào cuối và tạo lại. Món nào xấu thì chỉ cần tạo lại riêng món đó.
+
+### Tấm 4: xe cộ trên đường (4 xe)
+
+Dùng cho xe chạy ngang đường. Đính kèm tấm 1 khi tạo. Tạo xong gửi cho Claude để cắt thành `bike-1` … `bike-4`.
+
+```
+Sprite sheet in the same 2D cozy chibi style as the attached image: thick rounded dark-brown outlines, soft flat shading, warm palette. A 2-column × 2-row grid of 4 separate vehicles on a solid flat magenta #FF00FF background, every vehicle seen exactly from the side and facing RIGHT, each fully inside its own cell with wide empty space around it, nothing touching, no text, no number plates with characters, no logos. Cell 1: a red Vietnamese scooter (xe tay ga) with one rider in a yellow half-face helmet and a light jacket. Cell 2: a cream scooter with two riders, the passenger sitting behind, both in helmets. Cell 3: a dark green Honda-Cub-style moped with a rider in a white helmet carrying a small bag of groceries hanging from the handlebar. Cell 4: a scooter carrying a stack of plastic crates of drinks tied on the back seat, rider in a blue helmet.
+```

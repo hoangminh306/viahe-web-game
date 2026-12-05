@@ -14,13 +14,15 @@ import { dovuiView } from './views/dovui';
 import { oanquanView } from './views/oanquan';
 import { cotuongView } from './views/cotuong';
 import { tienlenView } from './views/tienlen';
+import { covuaView } from './views/covua';
+import { chessBot, type CoVua } from '../../../shared/games/covua.ts';
 import { peekAnswer, type DoVui } from '../../../shared/games/dovui.ts';
 import { oaqBot, type OAnQuan } from '../../../shared/games/oanquan.ts';
 import { xqBot, type CoTuong } from '../../../shared/games/cotuong.ts';
 import { tlBot, type TienLen } from '../../../shared/games/tienlen.ts';
 
-const VIEWS: Record<GameKind, (root: HTMLElement, ctx: ViewCtx) => View> = { baucua: baucuaView, caro: caroView, noitu: noituView, hockey: hockeyView, dovui: dovuiView, oanquan: oanquanView, cotuong: cotuongView, tienlen: tienlenView };
-export const GAME_TITLE: Record<GameKind, string> = { baucua: 'Bầu cua', caro: 'Cờ caro', noitu: 'Nối từ', hockey: 'Air hockey', dovui: 'Đố vui Việt Nam', oanquan: 'Ô ăn quan', cotuong: 'Cờ tướng', tienlen: 'Tiến lên' };
+const VIEWS: Record<GameKind, (root: HTMLElement, ctx: ViewCtx) => View> = { baucua: baucuaView, caro: caroView, noitu: noituView, hockey: hockeyView, dovui: dovuiView, oanquan: oanquanView, cotuong: cotuongView, tienlen: tienlenView, covua: covuaView };
+export const GAME_TITLE: Record<GameKind, string> = { baucua: 'Bầu cua', caro: 'Cờ caro', noitu: 'Nối từ', hockey: 'Air hockey', dovui: 'Đố vui Việt Nam', oanquan: 'Ô ăn quan', cotuong: 'Cờ tướng', tienlen: 'Tiến lên', covua: 'Cờ vua' };
 
 export class GameOverlay {
   private ov = document.getElementById('gameov')!;
@@ -142,6 +144,9 @@ export class LocalGame {
       } else if (s.kind === 'cotuong') {
         const g = s as CoTuong;
         if (g.players[g.turn] === b && this.ready(b, now, 900, 2200)) { const m = xqBot(g); if (m) this.act(b, m); }
+      } else if (s.kind === 'covua') {
+        const g = s as CoVua;
+        if (g.players[g.turn] === b && this.ready(b, now, 900, 2200)) { const m = chessBot(g); if (m) this.act(b, m); }
       } else if (s.kind === 'tienlen') {
         const g = s as TienLen, i = g.players.indexOf(b);
         if (g.turn === i && this.ready(b, now, 900, 2200)) this.act(b, tlBot(g, i));

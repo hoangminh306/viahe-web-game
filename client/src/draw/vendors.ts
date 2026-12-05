@@ -1,6 +1,12 @@
 // Street vendors (bán hàng rong), each with its own cart style, call and reply.
 import { type Ctx, rr, circle, ellipse, shadow, FONT } from './util';
-import { art } from './art';
+import { artWalk } from './art';
+// where the seller's legs are in each painted sprite (fractions of width/height)
+const LEGS: Record<string, { x0: number; x1: number; y0: number }> = {
+  kem: { x0: 0.62, x1: 0.98, y0: 0.66 }, bap: { x0: 0.66, x1: 0.98, y0: 0.68 }, banhmi: { x0: 0.68, x1: 0.98, y0: 0.7 },
+  che: { x0: 0.68, x1: 0.98, y0: 0.68 }, xoi: { x0: 0.3, x1: 0.68, y0: 0.66 }, banhtrang: { x0: 0.66, x1: 0.98, y0: 0.68 },
+  veso: { x0: 0.05, x1: 0.95, y0: 0.62 }, hoatet: { x0: 0.72, x1: 0.98, y0: 0.6 },
+};
 import { drawPerson } from './people';
 
 export type VendorKind = 'kem' | 'bap' | 'banhmi' | 'che' | 'xoi' | 'banhtrang' | 'veso' | 'hoatet';
@@ -13,7 +19,7 @@ export const VENDORS: VendorDef[] = [
   { kind: 'che', call: 'Chè đậu xanh, chè bưởi đây!', buy: 'Cho con một ly chè bưởi!', reply: 'Chè bưởi nhiều nước cốt nè!', speed: 28 },
   { kind: 'xoi', call: 'Xôi nóng, xôi đây!', buy: 'Cho con một gói xôi mặn!', reply: 'Xôi mặn đây con!', speed: 26 },
   { kind: 'banhtrang', call: 'Bánh tráng trộn đây!', buy: 'Cho con một bịch bánh tráng trộn!', reply: 'Có ngay, cay nhiều hông?', speed: 44 },
-  { kind: 'veso', call: 'Vé số đây, vé số chiều nay đây!', buy: 'Cho con một tờ vé số!', reply: 'Trúng nhớ khao cô nha!', speed: 24 },
+  { kind: 'veso', call: 'Vé số đây, vé số chiều nay đây!', buy: 'Cô ơi, cho con dò kết quả xổ số với!', reply: 'Trúng nhớ khao cô nha!', speed: 24 },
   { kind: 'hoatet', call: 'Mai vàng, đào hồng, cúc vàng chưng Tết đây!', buy: 'Cho con một chậu cúc vàng!', reply: 'Chưng Tết đẹp nha con, năm mới phát tài!', speed: 26, tetOnly: true },
 ];
 
@@ -28,7 +34,7 @@ const label = (ctx: Ctx, text: string, x: number, y: number, w: number, bg: stri
 
 // x is the cart centre, y the ground line. Seller walks behind (to the right, pushing leftwards).
 export function drawVendor(ctx: Ctx, kind: VendorKind, x: number, y: number, t: number) {
-  if (art(ctx, `vendor-${kind}`, x + 10, y + 2 + Math.abs(Math.sin(t * 8)) * -1.5)) return;
+  if (artWalk(ctx, `vendor-${kind}`, x + 10, y + 2, t, LEGS[kind])) return;
   const walking = true;
   switch (kind) {
     case 'kem': {

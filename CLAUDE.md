@@ -28,6 +28,12 @@ The owner speaks Vietnamese: reply in Vietnamese. All in-game text is Vietnamese
   - Photo cutout: frames are brightened when dark, the mask is thresholded and only big blobs kept (`hardMask`), so no grey haze. Weather labels come from `skyLabel()` (WMO code, night-aware).
   - Phones (<760px): `view` camera in main.ts — canvas shows full world height, drag sideways to pan (taps act on pointerup), camera follows you; chat bar fixed at the bottom, emoji row behind 😊, dialogs become bottom sheets. Header class is `.topbar` (`.bar` is the countdown bar).
   - VN fixtures: ESPN team 7349; when ESPN has no upcoming games, `KNOWN_VN` in feeds.ts (Asian Cup 2027) fills in — update it when new fixtures are announced.
+  - Looks: `PlayerState.f` is a 7-char code (skin, hair, hair colour, eyes, nose, mouth, accessory; `FACE_OPTS` in draw/people.ts). Creator dialog #lookov, `look` message updates it live. People/scooters are code-drawn with dark outlines to sit with the painted art.
+  - Camera bubbles (`src/cam.ts`): one-way WebRTC per sender→viewer, STUN only, server relays `rtc` (≤20 KB, rate-limited) and keeps `cam` flag in player state.
+  - Room map (`src/rooms.ts`, Leaflet + OSM tiles, lazy-loaded): host publishes with `room_pub` (position rounded to 0.1°), `/api/rooms` lists them, visitors `knock` → host `knock_ans` → `knock_res` with the code. Host `kick` bans the browser token (`vh_tok`) for 10 min.
+  - Lottery: `/api/lottery` parses xskt.com.vn RSS (MN/MT/MB); weekly schedule is read off recent draws. Opened from the vé số seller.
+  - Chess: `shared/games/covua.ts` (perft-checked to depth 3, castling, en passant, promotion choice), `chessBot` 2-ply.
+  - Vendors walk: `artWalk()` shears the seller's legs (boxes in `LEGS`, vendors.ts). Page background presets/own photo: `body[data-bg]`, image kept in localStorage only.
   - Art: `src/draw/art.ts` swaps code drawings for PNGs listed in `client/public/art/manifest.json` (names, sizes and prompts in `ART.md`). People stay code-drawn (shirt colour per player).
   - Staff (`staffGo` in `main.ts`) walks out through the door to bring the drink and the bill, then returns behind the counter. The radial menu is a column of pills beside your character.
   - `src/tet.ts` — Tết season, decorations, múa lân troupe; characters wear áo dài during Tết; the `hoatet` vendor sells Tết flowers.
