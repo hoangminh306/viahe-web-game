@@ -73,11 +73,11 @@ export function drawCat(ctx: Ctx, c: Cat, t: number, now: number) {
 
 export interface Bike { x: number; y: number; dir: 1 | -1; v: number; body: string; helmet: string; pillion: boolean }
 // A scooter (xe tay ga) in side view with outlined parts, turning wheels, and its riders in helmets.
-export function drawBike(ctx: Ctx, b: Bike, darkness: number) {
+export function drawBike(ctx: Ctx, b: Bike, darkness: number, rain = false) {
   const { x, y, dir: d } = b;
   // painted traffic (bike-1 … bike-4 in art/), picked by the bike's colour so each one keeps its look
   const k = `bike-${(b.body.charCodeAt(2) + b.helmet.charCodeAt(3)) % 4 + 1}`;
-  if (hasArt(k)) {
+  if (hasArt(k) && !rain) {
     shadow(ctx, x, y + 9, 38, 5);
     art(ctx, k, x, y + 11 + Math.abs(Math.sin(x / 9)) * 0.8, d < 0);
     if (darkness > 0.2) { const g = ctx.createRadialGradient(x + 30 * d, y - 14, 2, x + 64 * d, y - 8, 60); g.addColorStop(0, 'rgba(255,241,192,.8)'); g.addColorStop(1, 'rgba(255,241,192,0)'); ctx.fillStyle = g; ctx.fillRect(x + (d > 0 ? 24 : -124), y - 44, 100, 70); }
@@ -89,7 +89,7 @@ export function drawBike(ctx: Ctx, b: Bike, darkness: number) {
   // riders first: they sit on the seat, the bike's front apron covers their legs
   const seat = (rx: number, shirt: string, helmet: string, k: number) => {
     ctx.save(); ctx.translate(rx, y - 14); ctx.scale(0.82 * d, 0.82);
-    drawPerson(ctx, { x: 0, y: 0, shirt, sitting: true, face: faceFor(shirt + helmet + k) }, 0);
+    drawPerson(ctx, { x: 0, y: 0, shirt, sitting: true, face: faceFor(shirt + helmet + k), raincoat: rain ? (k === 1 ? '#3B6EA8' : '#F2C230') : undefined }, 0);
     // helmet (mũ bảo hiểm) over the hair
     ctx.fillStyle = helmet; ctx.beginPath(); ctx.arc(0, -56, 16.5, Math.PI * 1.02, Math.PI * 1.98); ctx.closePath(); ctx.fill(); line(1.6);
     ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.beginPath(); ctx.ellipse(-6, -66, 5, 2.2, -0.3, 0, Math.PI * 2); ctx.fill();

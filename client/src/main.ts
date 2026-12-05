@@ -19,6 +19,9 @@ import { currentSlot, nextSlot, strum } from './schedule';
 import { openCalendar, openSchedule } from './cafe-day';
 import { ALTAR, TELLER, RADIO, NEWS, BOARD, drawAltar, drawTeller, drawShake, burst, drawBits, drawRadio, drawNewsStand, drawBoard } from './draw/spots';
 import { Cams, drawCamBubble } from './cam';
+import { actions, initNotes, openNotes, setNotes, noteCount, initBookings, openBookings, setBookings, heldNow, bookingsNow, catState, setCat } from './social';
+import { NOTEB, drawNoteBoard, drawHeld, drawCanopy, CANOPY } from './draw/spots';
+import { catNeed, catAct as catActLocal, catTick } from '../../shared/cat';
 import { initRooms, setRoomInfo, onKnock, renderPeople, token } from './rooms';
 import { setApiBase, initRadio, onRadio, openRadio, openNews, openFootball, openLottery, primeFootball, nextVN, vnName, playing as radioOn } from './street-info';
 import { snapSelfie, renderPhoto, preloadSegmenter } from './games/photo';
@@ -97,14 +100,15 @@ bots.forEach((b, i) => (b.next = 2 + i * 3));
 const peers = new Map<string, Actor>();
 const STAFF_HOME = { x: COUNTER.x + COUNTER.w / 2, y: COUNTER.y + 10 };
 const STAFF_DOOR = { x: STAFF_HOME.x, y: 296 };
-interface StaffTask { kind: 'deliver' | 'bill' | 'home'; cup?: string; done?: () => void }
+interface StaffTask { kind: 'deliver' | 'bill' | 'home'; cup?: string; done?: () => void; to?: () => { x: number; y: number } }
 const staff = { x: STAFF_HOME.x, y: STAFF_HOME.y, say: '', sayAt: -1e9, n: 'Chị nhân viên', c: '#2E5E3E', task: null as StaffTask | null, legs: 0 };
 // The staff walks out through the door to the customer, then back behind the counter.
 function staffGo(task: StaffTask) { staff.task = task; }
 function staffStep(dt: number) {
   const t = staff.task;
   if (!t) return;
-  const target = t.kind === 'home' ? STAFF_HOME : { x: me.x + (me.x > 880 ? -26 : 26), y: me.y + 4 };
+  const who = t.to?.() ?? me;
+  const target = t.kind === 'home' ? STAFF_HOME : { x: who.x + (who.x > 880 ? -26 : 26), y: who.y + 4 };
   const inside = staff.y < STAFF_DOOR.y - 2;
   // leave or enter the shop through the door first
   const wp = t.kind === 'home' ? (Math.abs(staff.x - STAFF_DOOR.x) > 3 && !inside ? STAFF_DOOR : target) : inside ? STAFF_DOOR : target;
@@ -201,6 +205,7 @@ const net = new Net(serverUrl, {
     if (!a) return;
     if (k.startsWith('arr_')) { const to = { x: a.tx, y: a.ty }; a.arrive = startArrival(k as ArrivalKind, to, now()); a.x = a.arrive.bx; a.y = a.arrive.by; return; }
     a.emo = k; a.emoAt = now();
+    if (k === 'cheers') chainCheers(a);
   },
   error(code) {
     if (code === 'full') sayOn(staff, 'Phòng này đủ 12 người rồi, bạn vào phòng khác nha!');
@@ -244,6 +249,11 @@ const net = new Net(serverUrl, {
     const c = `ban-${Math.random().toString(36).slice(2, 6)}`; history.replaceState(null, '', `#${c}`); enterRoom(c);
   },
   roomInfo(p) { setRoomInfo(p); },
+  notes(list) { setNotes(list); },
+  bookings(list) { setBookings(list); },
+  cat(c, by, act, res) { setCat(c); if (by && act) catReact(by, act, res ?? 'ok'); },
+  treat(from, to, dr) { treatArrives(actorOf(from), actorOf(to), dr); },
+  tables(m) { merges = m; applyMerges(); },
   voiceOk(n) {
     miclbl.textContent = n ? `Đã gửi tới ${n} người` : 'Phòng chưa có ai khác';
     setTimeout(() => { if (!ptt.recording) miclbl.textContent = 'Giữ để nói'; }, 2000);
@@ -392,7 +402,7 @@ function catStep(dt: number) {
     const free = SEATS.filter((s) => !seatTaken(s.id));
     if (free.length) { const s = pick(free); cat.seat = s.id; cat.tx = s.x; cat.ty = s.y; }
   } else if (r < 0.8) {
-    const p = [me, ...peers.values()].filter((a) => a.n)[0];
+    const p = catFavActor() ?? [me, ...peers.values()].filter((a) => a.n)[0];
     if (p) { cat.seat = null; cat.tx = p.x + 30; cat.ty = Math.min(432, p.y + 6); }
   } else { cat.pose = 'lie'; }
 }
@@ -418,7 +428,9 @@ function render(t: number) {
   if (tet) drawTetBack(ctx, t);
 
   const ents: { y: number; f: () => void }[] = [];
-  TABLES.forEach((tb) => ents.push({ y: tb.y - 1, f: () => drawTable(ctx, tb) }));
+  TABLES.forEach((tb, i) => ents.push({ y: tb.y - 1, f: () => { drawTable(ctx, tb); const h = heldNow(i); if (h) drawHeld(ctx, tb, h); } }));
+  ents.push({ y: NOTEB.y - 40, f: () => drawNoteBoard(ctx, noteCount()) });
+  if (rainNow()) ents.push({ y: 300, f: () => drawCanopy(ctx, t, canopyK) });
   SEATS.forEach((s) => ents.push({ y: s.y - 0.5, f: () => drawStool(ctx, s) }));
   const people = [me, ...bots.filter((b) => !b.hidden), ...peers.values()].filter((p) => p.n);
   parked.forEach((pk) => ents.push({ y: pk.y, f: () => drawParked(ctx, pk) }));
@@ -429,7 +441,7 @@ function render(t: number) {
     const walking = Math.hypot(p.tx - p.x, p.ty - p.y) > 2;
     const ja = n - (p.jumpAt ?? -1e9);
     const lift = ja < 2400 ? Math.abs(Math.sin((ja / 400) * Math.PI)) * 28 : 0;
-    ents.push({ y: p.y, f: () => drawPerson(ctx, { x: p.x, y: p.y, shirt: p.c, sitting: sit && lift === 0, walking, emote: lift ? 'wave' : isEmoji(emote) ? '' : emote, hair: p.kind === 'npc' ? '#4A3A2C' : undefined, aodai: tet, lift, face: faceOf(p) }, t) });
+    ents.push({ y: p.y, f: () => drawPerson(ctx, { x: p.x, y: p.y, shirt: p.c, sitting: sit && lift === 0, walking, emote: lift ? 'wave' : isEmoji(emote) ? '' : emote, hair: p.kind === 'npc' ? '#4A3A2C' : undefined, aodai: tet, lift, face: faceOf(p), raincoat: raincoatFor(p) }, t) });
     if (p.dr !== null && sit && MENU[p.dr]) {
       const s = SEATS[p.seat!], tb = TABLES[s.t];
       const cx = tb.x + (s.x - tb.x) * 0.45;
@@ -453,7 +465,7 @@ function render(t: number) {
   if (vendor) drawVendor(ctx, vendor.def.kind, vendor.x, vendor.y, t);
   if (lion) drawLion(ctx, lion, t, n);
   if (parade) drawParade(ctx, parade, t);
-  bikes.forEach((b) => drawBike(ctx, b, dk));
+  bikes.forEach((b) => drawBike(ctx, b, dk, rainNow()));
   if (storm) drawStorm(ctx, storm, t);
 
   if (w.kind !== 'sun') { ctx.fillStyle = w.kind === 'rain' ? 'rgba(40,50,64,.26)' : 'rgba(70,74,80,.16)'; ctx.fillRect(0, 0, W, H); }
@@ -494,6 +506,19 @@ function render(t: number) {
   drawBubble(ctx, teller.x, teller.y - 90, teller.say, n - teller.sayAt);
   drawBubble(ctx, newsman.x, newsman.y - 62, newsman.say, n - newsman.sayAt);
   drawBubble(ctx, guitarist.x, guitarist.y - 66, guitarist.say, n - guitarist.sayAt);
+  // the cat's wish, and a bowl or a ball of yarn while being looked after
+  { const ic = catNeedIcon(); if (ic) { ctx.font = '14px serif'; ctx.textAlign = 'center'; ctx.globalAlpha = 0.6 + Math.sin(t * 4) * 0.3; ctx.fillText(ic, cat.x, cat.y - 34 + Math.sin(t * 3) * 2); ctx.globalAlpha = 1; } }
+  if (catFx && n - catFx.at < 6000) {
+    if (catFx.kind === 'bowl') { ctx.fillStyle = '#C8342C'; ctx.beginPath(); ctx.ellipse(cat.x + 16, cat.y + 2, 8, 3.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#C9A27A'; ctx.beginPath(); ctx.ellipse(cat.x + 16, cat.y, 6, 2, 0, 0, Math.PI * 2); ctx.fill(); }
+    else { const k = (n - catFx.at) / 1000, yx = cat.x + Math.sin(k * 3) * 30; ctx.fillStyle = '#C46A2B'; ctx.beginPath(); ctx.arc(yx, cat.y - 2 - Math.abs(Math.sin(k * 6)) * 6, 5, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#8A3A1A'; ctx.lineWidth = 1; ctx.stroke(); cat.tx = yx; cat.ty = cat.y; }
+  }
+  // DZÔ! over a table when everyone has clinked
+  if (dzoAt && n - dzoAt.at < 1800) {
+    const k = (n - dzoAt.at) / 1800;
+    ctx.save(); ctx.globalAlpha = 1 - k; ctx.font = `800 ${28 + k * 10}px Quicksand, sans-serif`; ctx.textAlign = 'center';
+    ctx.lineWidth = 5; ctx.strokeStyle = '#FFFDF7'; ctx.strokeText('DZÔ!', dzoAt.x, dzoAt.y - k * 20);
+    ctx.fillStyle = '#C46A2B'; ctx.fillText('DZÔ!', dzoAt.x, dzoAt.y - k * 20); ctx.restore();
+  }
   if (lion) drawBubble(ctx, lion.x - 10, LION_Y - 120, lion.say, n - lion.sayAt);
   if (parade) drawBubble(ctx, parade.x - 90, 340, parade.say, n - parade.sayAt);
   drawRadial();
@@ -530,7 +555,7 @@ function chips() {
 let last = now(), acc = 0, frameDt = 0.016;
 function loop(t: number) {
   const dt = Math.min(0.05, (t - last) / 1000); last = t; frameDt = dt;
-  update(dt); follow(dt); render(t / 1000); scrollHint();
+  update(dt); slideTables(dt); rainStep(dt); follow(dt); render(t / 1000); scrollHint();
   acc += dt; if (acc > 5) { acc = 0; chips(); }
   requestAnimationFrame(loop);
 }
@@ -582,6 +607,9 @@ function tap(e: PointerEvent) {
   const headY = (isSitting(me) ? me.y - 10 : me.y) - 44;
   if (Math.abs(p.x - me.x) < 20 && p.y > headY - 20 && p.y < me.y + 6) { radial = { at: now(), items: radialItems() }; if (me.seat !== null) preloadSegmenter(); return; }
   if (Math.abs(p.x - CAL.x) < 16 && p.y > CAL.y - 44 && p.y < CAL.y + 2) { openCalendar(); return; }
+  if (Math.abs(p.x - NOTEB.x) < 24 && p.y > NOTEB.y - 34 && p.y < NOTEB.y + 4) { openNotes(); return; }
+  const other = [...peers.values(), ...bots].find((a) => !a.hidden && a.n && Math.abs(p.x - a.x) < 16 && p.y > (isSitting(a) ? a.y - 10 : a.y) - 62 && p.y < a.y + 4);
+  if (other) { personMenu(other); return; }
   if (currentSlot(new Date())?.id === 'acoustic' && Math.abs(p.x - GUITAR.x) < 24 && p.y > GUITAR.y - 62 && p.y < GUITAR.y + 6) {
     if (now() - strumAt > 5200) { strumAt = now(); strum(); sayOn(guitarist, pick(['Bài này anh mới viết hôm qua nè!', 'Nghe chill hông em?', 'Tặng cả quán một đoạn nha!'])); }
     return;
@@ -599,7 +627,8 @@ function tap(e: PointerEvent) {
   }
   me.pending = null;
   if (p.x > COUNTER.x - 20 && p.x < COUNTER.x + COUNTER.w + 20 && p.y > COUNTER.y - 40 && p.y < COUNTER.y + COUNTER.h + 20) return openMenu();
-  if (Math.hypot(p.x - cat.x, p.y - cat.y + (cat.pose === 'sit' ? 20 : 8)) < 26) { cat.heartAt = now(); sayOn(cat, pick(['Meo~', 'Meoo', 'Rừ rừ…'])); if (cat.pose === 'lie') { cat.next = 0.5; } return; }
+  if (Math.hypot(p.x - cat.x, p.y - cat.y + (cat.pose === 'sit' ? 20 : 8)) < 26) { cat.heartAt = now(); sayOn(cat, pick(['Meo~', 'Meoo', 'Rừ rừ…'])); catMenu(); return; }
+  { const tb = TABLES.findIndex((t) => Math.abs(p.x - t.x) < 34 && p.y > t.y - 40 && p.y < t.y + 4); if (tb >= 0 && !SEATS.some((s) => s.t === tb && Math.hypot(p.x - s.x, p.y - s.y) < 16)) { tableMenu(tb); return; } }
   if (bongda() && p.x > TV.x - 6 && p.x < TV.x + TV.w + 6 && p.y > TV.y - 6 && p.y < TV.y + TV.h + 14) { const l = pick(CHEERS); sayOn(me, l); net.say(l); return; }
   if (vendor && Math.abs(p.x - vendor.x) < 60 && p.y > 360) {
     sayOn(me, vendor.def.buy); net.say(vendor.def.buy);
@@ -746,8 +775,8 @@ const nameOf = (id: string) => talker(id)?.n ?? 'ai đó';
 // People seated at my table, me included (real players online, NPCs offline).
 function tablemates(): string[] {
   if (me.seat === null) return [];
-  const t = SEATS[me.seat].t;
-  const onT = (a: Actor) => a.seat !== null && a.goSeat === null && SEATS[a.seat].t === t;
+  const grp = groupOfTable(SEATS[me.seat].t);
+  const onT = (a: Actor) => a.seat !== null && a.goSeat === null && grp.includes(SEATS[a.seat].t);
   if (net.online) return [myId, ...[...peers.values()].filter(onT).map((a) => a.id)];
   return ['me', ...bots.filter((b) => !b.hidden && onT(b)).map((b) => b.id)];
 }
@@ -813,6 +842,8 @@ function radialItems(sub = false): RItem[] {
     { k: 'g:oanquan', label: 'Ô ăn quan', off: mates < 2 && net.online },
     { k: 'g:cotuong', label: 'Cờ tướng', off: mates < 2 && net.online },
     { k: 'g:covua', label: 'Cờ vua', off: mates < 2 && net.online },
+    { k: 'g:veve', label: 'Vẽ đoán chữ', off: mates < 2 && net.online },
+    { k: 'g:loto', label: 'Lô tô' },
     { k: 'g:tienlen', label: 'Tiến lên (chỉ tính hạng)', off: mates < 2 && net.online },
     { k: 'back', label: '‹ Quay lại' },
   ];
@@ -857,7 +888,7 @@ function doRadial(k: string) {
   radial = null;
   if (k === 'wave' || k === 'cheers' || k === 'laugh') {
     me.emo = k; me.emoAt = now(); net.emo(k as EmoteKind);
-    if (k === 'cheers') { sayOn(me, me.seat !== null ? 'Một, hai, ba, dô!' : 'Dô!'); burst(me.x + 20, me.y - 70, 12); }
+    if (k === 'cheers') { sayOn(me, me.seat !== null ? 'Một, hai, ba, dô!' : 'Dô!'); chainCheers(me); }
     if (k === 'laugh') sayOn(me, 'Haha');
   } else if (k === 'games') radial = { at: now(), items: radialItems(true) };
   else if (k === 'back') radial = { at: now(), items: radialItems() };
@@ -1291,3 +1322,202 @@ bgfile.addEventListener('change', async () => {
 });
 
 $('evc').addEventListener('click', () => openSchedule());
+
+// ===================== room life =====================
+// ---------- tap someone: treat them, clink glasses, wave
+function personMenu(a: Actor) {
+  const bot = a.kind === 'npc';
+  const sameTable = me.seat !== null && a.seat !== null && groupOfTable(SEATS[me.seat].t).includes(SEATS[a.seat].t);
+  actions(a.n, bot ? 'Khách quen của quán' : 'Đang ngồi cùng quán', [
+    { icon: '🧋', label: 'Mời nước', sub: 'Chọn một món, nhân viên mang tới tận nơi', go: () => treatMenu(a) },
+    { icon: '🥂', label: 'Cụng ly', sub: sameTable ? 'Cả bàn sẽ cụng theo' : 'Ngồi cùng bàn mới cụng được', off: !sameTable || me.dr === null, go: () => doRadial('cheers') },
+    { icon: '👋', label: 'Vẫy tay chào', go: () => { doRadial('wave'); sayOn(me, `Chào ${a.n}!`); net.say(`Chào ${a.n}!`); } },
+  ]);
+}
+function treatMenu(a: Actor) {
+  actions(`Mời ${a.n} uống gì?`, 'Quán chưa mở thật nên ly này là quà trong game thôi nha', MENU.filter((m) => m.only !== 'trungthu' || trungthu()).slice(0, 9).map((m) => ({
+    icon: '☕', label: m.name, go: () => {
+      const dr = MENU.indexOf(m);
+      if (net.online && a.kind !== 'npc') net.treatTo(a.id, dr);
+      else { a.dr = dr; treatArrives(me, a, dr); }
+    },
+  })));
+}
+function treatArrives(from: Actor | null, to: Actor | null, dr: number) {
+  if (!to) return;
+  const fromName = from === me ? 'bạn' : from?.n ?? 'ai đó';
+  sayOn(staff, `Có ${MENU[dr].name} ${fromName} mời ${to === me ? 'bạn' : to.n} nè!`);
+  staffGo({ kind: 'deliver', cup: MENU[dr].color, to: () => to, done: () => {
+    sayOn(to, to === me ? `Cảm ơn ${fromName} nha!` : pick(['Ôi cảm ơn nha!', 'Dzô cái nào!', 'Thương quá trời!']));
+    if (to.kind === 'npc') to.dr = dr;
+    setTimeout(() => staffGo({ kind: 'home' }), 900);
+  } });
+}
+
+// ---------- cụng ly dây chuyền: one person raises a glass, the rest of the table follows one by one
+let chain: { tables: number[]; ids: Set<string>; at: number } | null = null;
+function chainCheers(a: Actor) {
+  if (a.seat === null) return;
+  const grp = groupOfTable(SEATS[a.seat].t), t = now();
+  if (!chain || t - chain.at > 5000 || !chain.tables.includes(SEATS[a.seat].t)) chain = { tables: grp, ids: new Set(), at: t };
+  chain.ids.add(a.id); chain.at = t;
+  const atTable = [me, ...peers.values(), ...bots].filter((x) => !x.hidden && x.seat !== null && x.goSeat === null && grp.includes(SEATS[x.seat].t));
+  // NPCs join in, a beat apart
+  atTable.filter((x) => x.kind === 'npc' && !chain!.ids.has(x.id)).forEach((x, i) => setTimeout(() => {
+    if (!chain || chain.ids.has(x.id)) return;
+    x.emo = 'cheers'; x.emoAt = now(); chain.ids.add(x.id); chain.at = now(); sayOn(x, pick(['Dzô!', 'Zô zô!', 'Cạn nha!']));
+    finish();
+  }, 380 * (i + 1)));
+  // me: a quick button to join
+  if (a !== me && me.seat !== null && grp.includes(SEATS[me.seat].t) && !chain.ids.has(me.id)) showCheerBtn();
+  finish();
+  function finish() {
+    if (!chain) return;
+    if (atTable.length >= 2 && atTable.every((x) => chain!.ids.has(x.id))) {
+      const tb = TABLES[grp[0]];
+      dzoAt = { x: grp.reduce((s, g) => s + TABLES[g].x, 0) / grp.length, y: tb.y - 70, at: now() };
+      sayOn(staff, 'Một, hai, ba, DZÔ!');
+      chain = null;
+    }
+  }
+}
+let dzoAt: { x: number; y: number; at: number } | null = null;
+function showCheerBtn() {
+  const b = $('cheerb'); b.hidden = false;
+  clearTimeout(cheerT); cheerT = window.setTimeout(() => { b.hidden = true; }, 4500);
+}
+let cheerT = 0;
+$('cheerb').addEventListener('click', () => { $('cheerb').hidden = true; if (me.dr !== null) doRadial('cheers'); else sayOn(staff, 'Gọi nước trước rồi cụng nha!'); });
+
+// ---------- ghép bàn
+let merges: [number, number][] = [];
+const BASE_T = TABLES.map((t) => ({ ...t })), BASE_S = SEATS.map((s) => ({ ...s }));
+const goalT = TABLES.map((t) => ({ x: t.x, y: t.y })), goalS = SEATS.map((s) => ({ x: s.x, y: s.y }));
+function groupOfTable(t: number): number[] {
+  const g = new Set([t]);
+  for (let ch = true; ch;) { ch = false; for (const [a, b] of merges) if (g.has(a) !== g.has(b)) { g.add(a); g.add(b); ch = true; } }
+  return [...g].sort((a, b) => a - b);
+}
+function applyMerges() {
+  BASE_T.forEach((t, i) => { goalT[i] = { x: t.x, y: t.y }; });
+  BASE_S.forEach((s, i) => { goalS[i] = { x: s.x, y: s.y }; });
+  for (const [a, b] of [...merges].sort((x, y) => x[0] - y[0])) {
+    const A = goalT[a];
+    goalT[b] = { x: A.x + 76, y: A.y };
+    // the seats that would bump into each other move to the long sides
+    for (let j = 0; j < 4; j++) { const bs = BASE_S[b * 4 + j]; goalS[b * 4 + j] = { x: goalT[b].x + (bs.x - BASE_T[b].x), y: goalT[b].y + (bs.y - BASE_T[b].y) }; }
+    goalS[a * 4 + 1] = { x: A.x + 38, y: A.y - 30 };
+    goalS[b * 4 + 0] = { x: A.x + 38, y: A.y + 28 };
+  }
+}
+function slideTables(dt: number) {
+  const k = Math.min(1, dt * 4);
+  TABLES.forEach((t, i) => { t.x += (goalT[i].x - t.x) * k; t.y += (goalT[i].y - t.y) * k; });
+  SEATS.forEach((s, i) => { s.x += (goalS[i].x - s.x) * k; s.y += (goalS[i].y - s.y) * k; });
+  // people sitting move with their chairs
+  for (const a of [me, ...peers.values(), ...bots]) if (a.seat !== null && a.goSeat === null && !a.arrive) { a.x = SEATS[a.seat].x; a.y = SEATS[a.seat].y; a.tx = a.x; a.ty = a.y; }
+}
+function tableMenu(tb: number) {
+  const grp = groupOfTable(tb);
+  const left = tb - 1, right = tb + 1;
+  const items: Parameters<typeof actions>[2] = [
+    { icon: '📅', label: 'Đặt bàn này', sub: 'Hẹn bạn bè ngồi đây vào giờ khác', go: () => openBookings(tb) },
+  ];
+  if (right <= 3 && !grp.includes(right)) items.push({ icon: '➡️', label: `Ghép với bàn ${right + 1}`, sub: 'Hai nhóm ngồi chung, chơi game chung', go: () => doMerge(tb, right) });
+  if (left >= 0 && !grp.includes(left)) items.push({ icon: '⬅️', label: `Ghép với bàn ${left + 1}`, go: () => doMerge(left, tb) });
+  if (grp.length > 1) items.push({ icon: '↔️', label: 'Tách bàn ra', go: () => { if (net.online) net.merge(tb, null); else { merges = merges.filter(([a, b]) => a !== tb && b !== tb); applyMerges(); } } });
+  actions(`Bàn ${tb + 1}`, grp.length > 1 ? `Đang ghép với bàn ${grp.filter((g) => g !== tb).map((g) => g + 1).join(', ')}` : 'Bàn trống thì cứ ngồi, muốn đông vui thì ghép bàn', items);
+}
+function doMerge(a: number, b: number) {
+  if (net.online) net.merge(a, b);
+  else { if (local && !local.s.over) { sayOn(staff, 'Đang chơi dở, xong ván rồi ghép nha!'); return; } merges = [...merges, [a, b]]; applyMerges(); }
+  sayOn(staff, 'Để em kéo bàn lại cho!');
+}
+
+// ---------- the cat: needs, feeding, petting, playing
+let catOffline = { ...catState };
+const catIcon: Record<string, string> = { food: '🐟', pet: '🤚', play: '🧶', sleep: '💤' };
+let catFx: { kind: 'bowl' | 'yarn'; at: number } | null = null;
+function catMenu() {
+  const need = catNeed(net.online ? catState : catOffline);
+  const fav = (net.online ? catState : catOffline).fav;
+  const hint = need === 'food' ? 'Mèo đang đói meo' : need === 'pet' ? 'Mèo muốn được vuốt ve' : need === 'play' ? 'Mèo đang muốn chơi' : need === 'sleep' ? 'Mèo buồn ngủ, để nó ngủ nha' : 'Mèo đang vui';
+  const go = (act: 'feed' | 'pet' | 'play') => {
+    if (act === 'feed') catFx = { kind: 'bowl', at: now() };
+    if (act === 'play') catFx = { kind: 'yarn', at: now() };
+    if (net.online) net.catAct(act);
+    else { const res = catActLocal(catOffline, act, me.n); catReact(me.n, act, res); }
+  };
+  actions('Mèo quán', `${hint}${fav ? ` · thích ${fav} nhất` : ''}`, [
+    { icon: '🐟', label: 'Cho ăn cá khô', go: () => go('feed') },
+    { icon: '🤚', label: 'Vuốt ve', go: () => go('pet') },
+    { icon: '🧶', label: 'Chơi cuộn len', go: () => go('play') },
+  ]);
+}
+function catReact(by: string, act: string, res: string) {
+  if (act === 'feed') catFx = { kind: 'bowl', at: now() };
+  if (act === 'play') catFx = { kind: 'yarn', at: now() };
+  cat.heartAt = now();
+  const line = res === 'happy' ? pick(['Meo meo! (vui lắm)', 'Rừ rừ rừ…', 'Meooo~ ♥']) : res === 'no' ? 'Meo. (no rồi)' : res === 'sleepy' ? 'Ngáp… meo…' : 'Meo~';
+  sayOn(cat, line);
+  if (by !== me.n && res === 'happy') sayOn(staff, `${by} vừa chăm mèo nè!`);
+  // the cat walks over to the person who just looked after it
+  const a = [me, ...peers.values()].find((x) => x.n === by);
+  if (a && res !== 'sleepy') { cat.seat = null; cat.tx = a.x + 26; cat.ty = Math.min(432, a.y + 6); cat.next = 8; }
+}
+// offline: the cat's needs change slowly here too
+setInterval(() => { if (!net.online) catTick(catOffline); }, 60_000);
+function catNeedIcon() { return catIcon[catNeed(net.online ? catState : catOffline)] ?? ''; }
+function catFavActor(): Actor | null {
+  const fav = (net.online ? catState : catOffline).fav;
+  return fav ? [me, ...peers.values()].find((a) => a.n === fav) ?? null : null;
+}
+
+// ---------- rain: the canopy rolls out over the middle tables, people outside wear raincoats
+let canopyK = 0;
+const RAINCOATS = ['#3B6EA8', '#C8342C', '#2E8B57', '#F2C230', '#7A4FA0'];
+function rainNow() { return weather().kind === 'rain'; }
+function underCanopy(x: number, y: number) { return x > CANOPY.x0 && x < CANOPY.x1 && y < CANOPY.y1 + 40; }
+function raincoatFor(a: Actor): string | undefined {
+  if (!rainNow() || canopyK < 0.5 || underCanopy(a.x, a.y)) return undefined;
+  let h = 0; for (const ch of a.id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return RAINCOATS[h % RAINCOATS.length];
+}
+function rainStep(dt: number) {
+  canopyK += ((rainNow() ? 1 : 0) - canopyK) * Math.min(1, dt * 1.5);
+  // NPCs who are just standing around step under the canopy when it rains
+  if (rainNow()) for (const b of bots) if (b.seat === null && b.goSeat === null && !underCanopy(b.tx, b.ty)) { b.tx = rand(CANOPY.x0 + 30, CANOPY.x1 - 30); b.ty = rand(300, CANOPY.y1 + 20); }
+}
+
+// ---------- bookings: reminders when the time comes
+const reminded = new Set<string>();
+function bookingTick() {
+  const t = Date.now();
+  for (const b of bookingsNow()) {
+    if (reminded.has(b.id)) continue;
+    if (b.at - t < 5 * 60_000 && b.at - t > -10 * 60_000) {
+      reminded.add(b.id);
+      sayOn(staff, `⏰ ${b.n} hẹn ngồi bàn ${b.table + 1} lúc ${new Date(b.at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}${b.note ? ` (${b.note})` : ''}!`);
+    }
+  }
+}
+setInterval(bookingTick, 20_000);
+
+let offNotes: import('../../shared/protocol').Note[] = [];
+initNotes({
+  add: (text, color) => { if (net.online) net.noteAdd(text, color); else { offNotes = [...offNotes, { id: String(Date.now()), n: me.n, text, color, at: Date.now(), by: 'me' }]; setNotes(offNotes); } },
+  del: (id) => { if (net.online) net.noteDel(id); else { offNotes = offNotes.filter((n) => n.id !== id); setNotes(offNotes); } },
+  mine: (n) => n.n === me.n,
+  canDel: (n) => isHost || n.n === me.n,
+});
+initBookings({
+  book: (table, at, note) => {
+    if (net.online) net.book(table, at, note);
+    else setBookings([...bookingsNow(), { id: String(Date.now()), table, at, n: me.n, note, by: 'me' }].sort((a, b) => a.at - b.at));
+    sayOn(staff, `Đặt bàn ${table + 1} rồi nha!`);
+  },
+  del: (id) => { if (net.online) net.bookDel(id); else setBookings(bookingsNow().filter((b) => b.id !== id)); },
+  canDel: (b) => isHost || b.n === me.n,
+});
+$('notesb').addEventListener('click', openNotes);
+$('bookb').addEventListener('click', () => openBookings());

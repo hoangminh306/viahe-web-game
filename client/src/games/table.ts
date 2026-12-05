@@ -15,14 +15,18 @@ import { oanquanView } from './views/oanquan';
 import { cotuongView } from './views/cotuong';
 import { tienlenView } from './views/tienlen';
 import { covuaView } from './views/covua';
+import { veveView } from './views/veve';
+import { lotoView } from './views/loto';
+import { peekWord, WORDS as VV_WORDS, type VeVe } from '../../../shared/games/veve.ts';
+import { rowDone, type LoTo } from '../../../shared/games/loto.ts';
 import { chessBot, type CoVua } from '../../../shared/games/covua.ts';
 import { peekAnswer, type DoVui } from '../../../shared/games/dovui.ts';
 import { oaqBot, type OAnQuan } from '../../../shared/games/oanquan.ts';
 import { xqBot, type CoTuong } from '../../../shared/games/cotuong.ts';
 import { tlBot, type TienLen } from '../../../shared/games/tienlen.ts';
 
-const VIEWS: Record<GameKind, (root: HTMLElement, ctx: ViewCtx) => View> = { baucua: baucuaView, caro: caroView, noitu: noituView, hockey: hockeyView, dovui: dovuiView, oanquan: oanquanView, cotuong: cotuongView, tienlen: tienlenView, covua: covuaView };
-export const GAME_TITLE: Record<GameKind, string> = { baucua: 'Bầu cua', caro: 'Cờ caro', noitu: 'Nối từ', hockey: 'Air hockey', dovui: 'Đố vui Việt Nam', oanquan: 'Ô ăn quan', cotuong: 'Cờ tướng', tienlen: 'Tiến lên', covua: 'Cờ vua' };
+const VIEWS: Record<GameKind, (root: HTMLElement, ctx: ViewCtx) => View> = { baucua: baucuaView, caro: caroView, noitu: noituView, hockey: hockeyView, dovui: dovuiView, oanquan: oanquanView, cotuong: cotuongView, tienlen: tienlenView, covua: covuaView, veve: veveView, loto: lotoView };
+export const GAME_TITLE: Record<GameKind, string> = { baucua: 'Bầu cua', caro: 'Cờ caro', noitu: 'Nối từ', hockey: 'Air hockey', dovui: 'Đố vui Việt Nam', oanquan: 'Ô ăn quan', cotuong: 'Cờ tướng', tienlen: 'Tiến lên', covua: 'Cờ vua', veve: 'Vẽ đoán chữ', loto: 'Lô tô' };
 
 export class GameOverlay {
   private ov = document.getElementById('gameov')!;
@@ -144,6 +148,17 @@ export class LocalGame {
       } else if (s.kind === 'cotuong') {
         const g = s as CoTuong;
         if (g.players[g.turn] === b && this.ready(b, now, 900, 2200)) { const m = xqBot(g); if (m) this.act(b, m); }
+      } else if (s.kind === 'veve') {
+        const g = s as VeVe;
+        if (g.phase === 'draw' && g.drawer === b) { if (this.ready(b, now, 1200, 2000)) this.act(b, { pass: true }); continue; } // NPCs don't draw: they pass
+        if (g.phase !== 'draw' || g.solved.includes(b)) continue;
+        // NPCs get it after a while (sooner when the picture has many strokes), with a few wrong tries first
+        const t = (now - (g.until - 80000)) / 1000;
+        if (this.ready(b, now, 6000, 14000)) this.act(b, { guess: t > 20 + Math.random() * 30 && g.strokes.length > 3 && Math.random() < 0.5 ? peekWord(g) : VV_WORDS[Math.floor(Math.random() * VV_WORDS.length)] });
+      } else if (s.kind === 'loto') {
+        const g = s as LoTo;
+        const row = g.cards[b]?.findIndex((r) => rowDone(r, g.called)) ?? -1;
+        if (row >= 0 && this.ready(b, now, 1500, 3500)) this.act(b, { kinh: row });
       } else if (s.kind === 'covua') {
         const g = s as CoVua;
         if (g.players[g.turn] === b && this.ready(b, now, 900, 2200)) { const m = chessBot(g); if (m) this.act(b, m); }

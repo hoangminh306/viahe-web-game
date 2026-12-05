@@ -32,7 +32,7 @@
     <p class="lbl">Phòng của bạn</p>
     <div class="row"><span class="chip" id="roomc">…</span><button class="btn" type="button" id="copyb">Copy link mời</button></div>
     <div class="plist" id="plist" hidden></div>
-    <div class="row mt"><button class="btn" type="button" id="mapb">🗺️ Bản đồ quán</button></div>
+    <div class="row mt"><button class="btn" type="button" id="mapb">🗺️ Bản đồ quán</button><button class="btn" type="button" id="notesb">📌 Bảng lời nhắn</button><button class="btn" type="button" id="bookb">📅 Đặt bàn</button></div>
     <form class="row mt" id="roomf"><input id="roomi" maxlength="30" placeholder="Nhập mã phòng của bạn bè"><button class="btn" type="submit">Vào</button></form>
     <div class="row mt">
       <select id="citysel" aria-label="Thành phố"></select>
@@ -64,6 +64,30 @@
   <div id="mappub" class="mt"></div>
 </div></div>
 <div id="knocks" aria-live="polite"></div>
+<button id="cheerb" class="cheerb" type="button" hidden>🥂 Cụng theo!</button>
+<div class="ov" id="actov"><div class="dlg reveal actdlg">
+  <button class="x" type="button" data-close aria-label="Đóng">×</button>
+  <h2 id="acttitle"></h2><p class="small" id="actsub"></p>
+  <div id="actlist" class="actlist"></div>
+</div></div>
+<div class="ov" id="notesov"><div class="dlg reveal notesdlg">
+  <button class="x" type="button" data-close aria-label="Đóng">×</button>
+  <h2>Bảng lời nhắn</h2><p class="small">Dán một tờ giấy cho ai ghé quán sau đọc. Giữ lại 14 ngày.</p>
+  <form class="row mt" id="notef"><input id="notein" maxlength="140" placeholder="Viết gì đó… (tối đa 140 chữ)" aria-label="Lời nhắn"><button class="btn pri" type="submit">Dán</button></form>
+  <div class="lsw mt" id="notesw" role="group" aria-label="Màu giấy"></div>
+  <div class="notewall mt" id="notewall"></div>
+</div></div>
+<div class="ov" id="bookov"><div class="dlg reveal">
+  <button class="x" type="button" data-close aria-label="Đóng">×</button>
+  <h2>Đặt bàn</h2><p class="small">Hẹn bạn bè ngồi bàn nào lúc mấy giờ. Tới giờ cả phòng sẽ được nhắc, bàn có bảng "Đặt trước".</p>
+  <form id="bookf" class="bookf mt">
+    <select id="booktbl" aria-label="Bàn"><option value="0">Bàn 1 (cạnh cây)</option><option value="1">Bàn 2 (giữa)</option><option value="2">Bàn 3 (trước quán)</option><option value="3">Bàn 4 (góc phải)</option></select>
+    <input id="booktime" type="datetime-local" aria-label="Giờ hẹn">
+    <input id="booknote" maxlength="60" placeholder="Ghi chú (vd: sinh nhật Lan)" aria-label="Ghi chú">
+    <button class="btn pri" type="submit">Đặt bàn</button>
+  </form>
+  <div id="booklist" class="mt"></div>
+</div></div>
 <div class="ov" id="travelov"><div class="dlg reveal">
   <h2>Bạn đến quán bằng gì?</h2><p>Chọn một cách, lát nữa bạn sẽ thấy mình tới quán.</p>
   <div class="travel">

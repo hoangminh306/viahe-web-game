@@ -1,6 +1,6 @@
 // WebSocket client for the VIAHE server, with automatic reconnect.
 // When no server URL is configured (e.g. the single-file preview) the game runs offline with NPCs only.
-import type { ClientMsg, ServerMsg, PlayerState, RoomWeather, EmoteKind, RpsPick, Photo, GameKind, BaseState } from '../../shared/protocol';
+import type { ClientMsg, ServerMsg, PlayerState, RoomWeather, EmoteKind, RpsPick, Photo, GameKind, BaseState, Note, Booking, CatState } from '../../shared/protocol';
 
 export type NetStatus = 'offline' | 'connecting' | 'online';
 
@@ -23,6 +23,11 @@ export interface NetHandlers {
   knock(kid: string, n: string): void;
   knockRes(ok: boolean, room: string | undefined, name: string): void;
   kicked(): void;
+  notes(list: Note[]): void;
+  bookings(list: Booking[]): void;
+  cat(cat: CatState, by?: string, act?: string, res?: string): void;
+  treat(from: string, to: string, dr: number): void;
+  tables(merges: [number, number][]): void;
   roomInfo(pub: { id: string; on: boolean; name: string; city: string } | null): void;
   game(table: number, state: BaseState | null, serverNow: number): void;
 }
@@ -74,6 +79,11 @@ export class Net {
       else if (m.t === 'knock') this.h.knock(m.kid, m.n);
       else if (m.t === 'knock_res') this.h.knockRes(m.ok, m.room, m.name);
       else if (m.t === 'kicked') this.h.kicked();
+      else if (m.t === 'notes') this.h.notes(m.list);
+      else if (m.t === 'bookings') this.h.bookings(m.list);
+      else if (m.t === 'cat') this.h.cat(m.cat, m.by, m.act, m.res);
+      else if (m.t === 'treat') this.h.treat(m.from, m.to, m.dr);
+      else if (m.t === 'tables') this.h.tables(m.merges);
       else if (m.t === 'room_info') this.h.roomInfo(m.pub);
       else if (m.t === 'game') this.h.game(m.table, m.state, m.now);
     };
@@ -112,6 +122,13 @@ export class Net {
   knockAt(id: string) { this.send({ t: 'knock', id }); }
   knockAns(kid: string, ok: boolean) { this.send({ t: 'knock_ans', kid, ok }); }
   kick(id: string) { this.send({ t: 'kick', id }); }
+  noteAdd(text: string, color: string) { this.send({ t: 'note_add', text, color }); }
+  noteDel(id: string) { this.send({ t: 'note_del', id }); }
+  book(table: number, at: number, note: string) { this.send({ t: 'book', table, at, note }); }
+  bookDel(id: string) { this.send({ t: 'book_del', id }); }
+  catAct(act: 'feed' | 'pet' | 'play') { this.send({ t: 'cat', act }); }
+  treatTo(to: string, dr: number) { this.send({ t: 'treat', to, dr }); }
+  merge(a: number, b: number | null) { this.send({ t: 'merge', a, b }); }
   look(f: string, c: string) { if (this.joinMsg) { this.joinMsg = { ...this.joinMsg, f, c } as typeof this.joinMsg; } this.send({ t: 'look', f, c }); }
   radio(url: string, title: string, credit: string) { this.send({ t: 'radio', url, title, credit }); }
   gameStart(kind: GameKind) { this.send({ t: 'game_start', kind }); }

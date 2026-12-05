@@ -2,10 +2,11 @@
 // Run: npm run dev:server  (PORT defaults to 2567)
 import { createServer } from 'node:http';
 import { handleApi, setRoomLister } from './feeds.ts';
+import { keepOf, markDirty, catTick, catAct, type Keep } from './extras.ts';
 import { randomUUID } from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
 import {
-  MAX_PLAYERS_PER_ROOM, SEAT_COUNT, MENU_COUNT, ROOM_RE, COLOR_RE, SEATS_PER_TABLE, PHOTO_IMG_MAX, PHOTO_COUNTDOWN_MS, VOICE_MAX_MS, VOICE_AUDIO_MAX, AUDIO_RE, normAudio, FACE_RE, isEmote, type PublicRoom,
+  MAX_PLAYERS_PER_ROOM, SEAT_COUNT, MENU_COUNT, ROOM_RE, COLOR_RE, SEATS_PER_TABLE, PHOTO_IMG_MAX, PHOTO_COUNTDOWN_MS, VOICE_MAX_MS, VOICE_AUDIO_MAX, AUDIO_RE, normAudio, FACE_RE, isEmote, NOTE_COLORS, type PublicRoom, type Note, type Booking,
   type ClientMsg, type ServerMsg, type PlayerState, type RoomWeather, type EmoteKind, type Photo, type PhotoPart,
 } from '../../shared/protocol.ts';
 import { cleanText } from './filter.ts';
@@ -28,6 +29,9 @@ interface Client {
   rtcWindow: number;
   rtcCount: number;
   lastKnock: number;
+  lastNote: number;
+  lastCat: number;
+  lastTreat: number;
   tok: string;
   alive: boolean;
 }
@@ -51,6 +55,8 @@ interface Room {
   pub: { id: string; on: boolean; name: string; city: string; lat: number; lon: number } | null; // listed on the map
   bans: Map<string, number>; // browser token → until (kicked people can't walk straight back in)
   knocks: Map<string, Client>; // visitors waiting at the door
+  keep: Keep; // notes wall, bookings, cat (outlive the room)
+  merges: [number, number][]; // tables pushed together
 }
 
 interface TableGame { table: number; eng: Engine<BaseState>; s: BaseState; sentV: number; sentAt: number; endedAt: number }
@@ -87,6 +93,16 @@ function leave(c: Client) {
 }
 
 const tableOf = (seat: number | null) => (seat === null ? -1 : Math.floor(seat / SEATS_PER_TABLE));
+// tables pushed together play as one: the group's lowest table number stands for it
+function groupOf(room: Room, t: number): number[] {
+  const g = new Set([t]);
+  for (let changed = true; changed;) { changed = false; for (const [a, b] of room.merges) if (g.has(a) !== g.has(b)) { g.add(a); g.add(b); changed = true; } }
+  return [...g].sort((a, b) => a - b);
+}
+const NID = () => randomUUID().slice(0, 8);
+// what everyone may see of a note or booking: not the writer's browser token
+const pubNote = (n: Note) => ({ ...n, by: '' });
+const pubBook = (b: Booking) => ({ ...b, by: '' });
 
 function startRpsRound(room: Room, game: RpsGame) {
   game.round += 1;
@@ -139,7 +155,7 @@ function handle(c: Client, msg: ClientMsg) {
       if (!name) return send(c.ws, { t: 'error', code: 'bad_name' });
       leave(c);
       let room = rooms.get(code);
-      if (!room) { room = { code, clients: new Set(), host: null, weather: null, dirty: true, rps: new Map(), shoots: new Map(), photos: [], games: new Map(), radio: null, pub: null, bans: new Map(), knocks: new Map() }; rooms.set(code, room); }
+      if (!room) { room = { code, clients: new Set(), host: null, weather: null, dirty: true, rps: new Map(), shoots: new Map(), photos: [], games: new Map(), radio: null, pub: null, bans: new Map(), knocks: new Map(), keep: keepOf(code), merges: [] }; rooms.set(code, room); }
       if (room.clients.size >= MAX_PLAYERS_PER_ROOM) return send(c.ws, { t: 'error', code: 'full' });
       c.tok = typeof msg.tok === 'string' ? msg.tok.slice(0, 40) : '';
       if (c.tok && (room.bans.get(c.tok) ?? 0) > Date.now()) return send(c.ws, { t: 'error', code: 'banned' });
@@ -154,6 +170,10 @@ function handle(c: Client, msg: ClientMsg) {
       send(c.ws, { t: 'welcome', id: s.id, room: code, host: room.host === c });
       if (room.photos.length) send(c.ws, { t: 'photos', list: room.photos });
       if (room.radio) send(c.ws, { t: 'radio', ...room.radio });
+      send(c.ws, { t: 'notes', list: room.keep.notes.map(pubNote) });
+      send(c.ws, { t: 'bookings', list: room.keep.bookings.map(pubBook) });
+      send(c.ws, { t: 'cat', cat: room.keep.cat });
+      if (room.merges.length) send(c.ws, { t: 'tables', merges: room.merges });
       send(c.ws, { t: 'room_info', pub: room.pub ? { id: room.pub.id, on: room.pub.on, name: room.pub.name, city: room.pub.city } : null });
       return;
     }
@@ -191,6 +211,72 @@ function handle(c: Client, msg: ClientMsg) {
       const v = room.knocks.get(msg.kid); room.knocks.delete(msg.kid);
       if (!v || v.ws.readyState !== WebSocket.OPEN) return;
       send(v.ws, { t: 'knock_res', ok: msg.ok === true, room: msg.ok === true ? room.code : undefined, name: room.pub?.name ?? '' });
+      return;
+    }
+    case 'note_add': {
+      const room = c.room; if (!room) return;
+      const t = Date.now(); if (t - c.lastNote < 10_000) return send(c.ws, { t: 'error', code: 'rate' }); c.lastNote = t;
+      const text = cleanText(String(msg.text ?? '')).slice(0, 140).trim(); if (!text) return;
+      const color = NOTE_COLORS.includes(String(msg.color)) ? String(msg.color) : NOTE_COLORS[0];
+      room.keep.notes = [...room.keep.notes, { id: NID(), n: s.n, text, color, at: t, by: c.tok }].slice(-40);
+      markDirty(); broadcast(room, { t: 'notes', list: room.keep.notes.map(pubNote) });
+      return;
+    }
+    case 'note_del': {
+      const room = c.room; if (!room) return;
+      const n = room.keep.notes.find((x) => x.id === msg.id);
+      if (!n || (room.host !== c && (!c.tok || n.by !== c.tok))) return; // the writer or the host
+      room.keep.notes = room.keep.notes.filter((x) => x !== n);
+      markDirty(); broadcast(room, { t: 'notes', list: room.keep.notes.map(pubNote) });
+      return;
+    }
+    case 'book': {
+      const room = c.room; if (!room) return;
+      const at = Number(msg.at), table = Number(msg.table), now = Date.now();
+      if (!Number.isInteger(table) || table < 0 || table > 3 || !(at > now - 60_000 && at < now + 7 * 86400_000)) return;
+      // one booking per table per 2-hour window, at most 3 per person
+      if (room.keep.bookings.some((b) => b.table === table && Math.abs(b.at - at) < 2 * 3600_000)) return send(c.ws, { t: 'error', code: 'book_taken' });
+      if (c.tok && room.keep.bookings.filter((b) => b.by === c.tok).length >= 3) return send(c.ws, { t: 'error', code: 'rate' });
+      room.keep.bookings = [...room.keep.bookings, { id: NID(), table, at, n: s.n, note: cleanText(String(msg.note ?? '')).slice(0, 60), by: c.tok }].sort((a, b) => a.at - b.at);
+      markDirty(); broadcast(room, { t: 'bookings', list: room.keep.bookings.map(pubBook) });
+      return;
+    }
+    case 'book_del': {
+      const room = c.room; if (!room) return;
+      const b = room.keep.bookings.find((x) => x.id === msg.id);
+      if (!b || (room.host !== c && (!c.tok || b.by !== c.tok))) return;
+      room.keep.bookings = room.keep.bookings.filter((x) => x !== b);
+      markDirty(); broadcast(room, { t: 'bookings', list: room.keep.bookings.map(pubBook) });
+      return;
+    }
+    case 'cat': {
+      const room = c.room; if (!room || !['feed', 'pet', 'play'].includes(String(msg.act))) return;
+      const t = Date.now(); if (t - c.lastCat < 1500) return; c.lastCat = t;
+      const res = catAct(room.keep.cat, String(msg.act), s.n);
+      markDirty(); broadcast(room, { t: 'cat', cat: room.keep.cat, by: s.n, act: String(msg.act), res });
+      return;
+    }
+    case 'treat': {
+      const room = c.room; if (!room) return;
+      const to = [...room.clients].find((o) => o.state.id === msg.to);
+      const t = Date.now(); if (!to || to === c || t - c.lastTreat < 5000) return; c.lastTreat = t;
+      const dr = clamp(msg.dr, 0, MENU_COUNT - 1);
+      to.state.dr = dr; room.dirty = true;
+      broadcast(room, { t: 'treat', from: s.id, to: to.state.id, dr });
+      return;
+    }
+    case 'merge': {
+      const room = c.room; if (!room) return;
+      const a = Number(msg.a);
+      if (!Number.isInteger(a) || a < 0 || a > 3) return;
+      if (msg.b === null) room.merges = room.merges.filter(([x, y]) => x !== a && y !== a);
+      else {
+        const b = Number(msg.b);
+        if (!Number.isInteger(b) || Math.abs(a - b) !== 1) return; // only neighbours
+        if (room.games.size) return send(c.ws, { t: 'error', code: 'game_busy' }); // not mid-game
+        if (!room.merges.some(([x, y]) => (x === a && y === b) || (x === b && y === a))) room.merges = [...room.merges, [Math.min(a, b), Math.max(a, b)]];
+      }
+      broadcast(room, { t: 'tables', merges: room.merges });
       return;
     }
     case 'kick': {
@@ -334,11 +420,11 @@ function handle(c: Client, msg: ClientMsg) {
     case 'game_start': {
       const room = c.room;
       if (!room || !isGameKind(msg.kind)) return;
-      const table = tableOf(s.seat);
-      if (table < 0) return send(c.ws, { t: 'error', code: 'game_not_seated' });
+      const grp = groupOf(room, tableOf(s.seat)), table = grp[0];
+      if (tableOf(s.seat) < 0) return send(c.ws, { t: 'error', code: 'game_not_seated' });
       if (room.games.has(table) || room.rps.has(table)) return send(c.ws, { t: 'error', code: 'game_busy' });
       const eng = ENGINES[msg.kind];
-      const others = [...room.clients].filter((o) => o !== c && tableOf(o.state.seat) === table).map((o) => o.state.id);
+      const others = [...room.clients].filter((o) => o !== c && grp.includes(tableOf(o.state.seat))).map((o) => o.state.id);
       const players = [s.id, ...others].slice(0, eng.maxPlayers);
       if (players.length < eng.minPlayers) return send(c.ws, { t: 'error', code: 'game_need_more' });
       const g: TableGame = { table, eng, s: eng.init(players, Date.now()), sentV: -1, sentAt: 0, endedAt: 0 };
@@ -349,7 +435,7 @@ function handle(c: Client, msg: ClientMsg) {
     case 'game_act': {
       const room = c.room;
       if (!room) return;
-      const g = room.games.get(tableOf(s.seat)) ?? [...room.games.values()].find((x) => x.s.players.includes(s.id));
+      const g = room.games.get(groupOf(room, tableOf(s.seat))[0]) ?? [...room.games.values()].find((x) => x.s.players.includes(s.id));
       if (!g || !g.s.players.includes(s.id)) return;
       g.eng.act(g.s, s.id, msg.a, Date.now());
       if (!g.eng.hz) sendGame(room, g);
@@ -366,6 +452,7 @@ function handle(c: Client, msg: ClientMsg) {
   }
 }
 
+setInterval(() => { for (const r of rooms.values()) if (r.clients.size) { catTick(r.keep.cat); broadcast(r, { t: 'cat', cat: r.keep.cat }); } }, 60_000);
 setRoomLister((): PublicRoom[] => [...rooms.values()].filter((r) => r.pub?.on && r.clients.size).map((r) => ({ id: r.pub!.id, name: r.pub!.name, city: r.pub!.city, lat: r.pub!.lat, lon: r.pub!.lon, n: r.clients.size })));
 const http = createServer(async (req, res) => {
   if (await handleApi(req, res)) return;
@@ -377,7 +464,7 @@ const wss = new WebSocketServer({ server: http, maxPayload: 256 * 1024 });
 
 wss.on('connection', (ws) => {
   const c: Client = {
-    ws, room: null, lastSay: 0, lastPhoto: 0, lastVoice: 0, lastRadio: 0, rtcWindow: 0, rtcCount: 0, lastKnock: 0, tok: '', alive: true,
+    ws, room: null, lastSay: 0, lastPhoto: 0, lastVoice: 0, lastRadio: 0, rtcWindow: 0, rtcCount: 0, lastKnock: 0, lastNote: 0, lastCat: 0, lastTreat: 0, tok: '', alive: true,
     state: { id: randomUUID().slice(0, 8), n: '', c: '#C46A2B', x: 560, y: 300, tx: 560, ty: 300, seat: null, dr: null },
   };
   ws.on('pong', () => { c.alive = true; });

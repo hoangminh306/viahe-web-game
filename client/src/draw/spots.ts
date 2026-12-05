@@ -173,3 +173,64 @@ export function drawGuitarist(ctx: Ctx, t: number, playing: boolean) {
     ctx.globalAlpha = 1;
   }
 }
+
+// ---------- notes board on the wall (bảng lời nhắn)
+export const NOTEB = { x: 738, y: 214 };
+export function drawNoteBoard(ctx: Ctx, n: number) {
+  const { x, y } = NOTEB;
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(x - 21, y - 31, 44, 32);
+  ctx.fillStyle = '#8A5A2B'; rr(ctx, x - 23, y - 34, 46, 34, 3); ctx.fill();
+  ctx.fillStyle = '#C9A06A'; rr(ctx, x - 20, y - 31, 40, 28, 2); ctx.fill();
+  const colors = ['#FFE27A', '#FFC4D6', '#BDE7C5', '#BFD7F5', '#F7C9A0'];
+  for (let i = 0; i < Math.min(n, 6); i++) {
+    const px = x - 17 + (i % 3) * 12, py = y - 28 + Math.floor(i / 3) * 12;
+    ctx.save(); ctx.translate(px + 5, py + 5); ctx.rotate(((i * 37) % 7 - 3) * 0.05);
+    ctx.fillStyle = colors[i % colors.length]; ctx.fillRect(-5, -5, 10, 10);
+    ctx.fillStyle = '#C8231F'; ctx.beginPath(); ctx.arc(0, -4, 1.2, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+  if (!n) { ctx.fillStyle = '#5A3A22'; ctx.font = '600 6px Quicksand, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('Lời nhắn', x, y - 14); }
+  ctx.restore();
+}
+
+// ---------- "đặt trước" tent card on a booked table
+export function drawHeld(ctx: Ctx, tb: { x: number; y: number }, b: { at: number; n: string }) {
+  const x = tb.x, y = tb.y - 30;
+  ctx.save();
+  ctx.fillStyle = '#FFFDF7'; ctx.strokeStyle = '#3A2A22'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(x - 15, y); ctx.lineTo(x - 12, y - 16); ctx.lineTo(x + 12, y - 16); ctx.lineTo(x + 15, y); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#C8231F'; ctx.font = '700 5.5px Quicksand, sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('ĐẶT TRƯỚC', x, y - 9);
+  ctx.fillStyle = '#3A2A22'; ctx.font = '600 5px Quicksand, sans-serif';
+  ctx.fillText(new Date(b.at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }), x, y - 3);
+  ctx.restore();
+}
+
+// ---------- rain canopy (bạt) rolled out from the café over the middle tables
+export const CANOPY = { x0: 330, x1: 722, y1: 420 };
+export function drawCanopy(ctx: Ctx, t: number, k: number) {
+  if (k < 0.02) return;
+  const cx = (CANOPY.x0 + CANOPY.x1) / 2, half = ((CANOPY.x1 - CANOPY.x0) / 2) * k;
+  const x0 = cx - half, x1 = cx + half, top = 272, bot = 288;
+  ctx.save();
+  // poles
+  ctx.strokeStyle = '#6B655C'; ctx.lineWidth = 3;
+  for (const px of [x0 + 4, x1 - 4]) { ctx.beginPath(); ctx.moveTo(px, bot); ctx.lineTo(px, 436); ctx.stroke(); }
+  // striped fabric
+  const sw = 26;
+  for (let sx = x0, i = 0; sx < x1; sx += sw, i++) {
+    ctx.fillStyle = i % 2 ? '#E8DCC4' : '#2E5E3E';
+    ctx.fillRect(sx, top, Math.min(sw, x1 - sx), bot - top);
+  }
+  // scalloped hem that sways a little in the wind
+  for (let sx = x0, i = 0; sx < x1; sx += sw, i++) {
+    ctx.fillStyle = i % 2 ? '#E8DCC4' : '#2E5E3E';
+    ctx.beginPath(); ctx.arc(sx + sw / 2, bot + Math.sin(t * 3 + i) * 0.8, Math.min(sw, x1 - sx) / 2, 0, Math.PI); ctx.fill();
+  }
+  ctx.strokeStyle = '#3A2A22'; ctx.lineWidth = 1.4; ctx.strokeRect(x0, top, x1 - x0, bot - top);
+  // drips off the edge
+  ctx.fillStyle = 'rgba(200,225,255,.8)';
+  for (let i = 0; i < 10; i++) { const dx = x0 + ((i * 41) % (x1 - x0 || 1)), dy = bot + 10 + ((t * 120 + i * 33) % 60); ctx.fillRect(dx, dy, 1.2, 4); }
+  ctx.restore();
+}

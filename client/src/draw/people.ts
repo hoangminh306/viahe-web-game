@@ -16,6 +16,7 @@ export interface Look {
   aodai?: boolean; // Tết outfit
   lift?: number; // jump height in px (celebrations)
   face?: Face | null;
+  raincoat?: string; // a see-through plastic poncho with hood (áo mưa) in this colour
 }
 
 // ---------- look options (a 7-character code, one base-36 digit per part)
@@ -133,16 +134,39 @@ export function drawPerson(ctx: Ctx, p: Look, t: number) {
     ctx.beginPath(); ctx.moveTo(x - 1, ey - 1); ctx.lineTo(x + 1, ey - 1); ctx.stroke();
   }
   if (f.acc === 4) { ctx.fillStyle = '#C8342C'; ctx.beginPath(); ctx.arc(x, hy, 15.2, Math.PI * 1.15, Math.PI * 1.85); ctx.lineWidth = 3.4; ctx.strokeStyle = '#C8342C'; ctx.stroke(); }
-  if (hat === 'non') {
+  if (p.raincoat) drawRaincoat(ctx, x, y - bob, hy, p.raincoat, !!p.sitting, t);
+  if (hat === 'non' && !p.raincoat) {
     ctx.fillStyle = '#E9D9A6';
     ctx.beginPath(); ctx.moveTo(x - 24, hy - 8); ctx.lineTo(x, hy - 32); ctx.lineTo(x + 24, hy - 8); ctx.closePath(); ctx.fill(); stroke(ctx);
     ctx.strokeStyle = '#C9B57E'; ctx.lineWidth = 1;
     for (let i = 1; i < 4; i++) { ctx.beginPath(); ctx.moveTo(x - 24 + i * 6, hy - 8 - i * 6 + 6); ctx.lineTo(x + 24 - i * 6, hy - 8 - i * 6 + 6); ctx.stroke(); }
-  } else if (hat === 'cap') {
+  } else if (hat === 'cap' && !p.raincoat) {
     ctx.fillStyle = '#B23A48';
     ctx.beginPath(); ctx.arc(x, hy - 8, 13, Math.PI, 0); ctx.closePath(); ctx.fill(); stroke(ctx);
     ctx.beginPath(); ctx.roundRect(x + (p.facing === -1 ? -22 : 0), hy - 10, 22, 4, 2); ctx.fill(); stroke(ctx, 1);
   }
+}
+
+// áo mưa: a glossy plastic poncho from the shoulders to the knees, hood over the head, rain beading on it
+function drawRaincoat(ctx: Ctx, x: number, y: number, hy: number, c: string, sitting: boolean, t: number) {
+  ctx.save();
+  ctx.globalAlpha = 0.72;
+  ctx.fillStyle = c;
+  const hem = sitting ? y - 6 : y - 3;
+  ctx.beginPath(); ctx.moveTo(x - 9, hy + 10); ctx.quadraticCurveTo(x - 20, hem - 8, x - 19 + Math.sin(t * 3) * 1, hem); ctx.lineTo(x + 19 + Math.sin(t * 3 + 1) * 1, hem); ctx.quadraticCurveTo(x + 20, hem - 8, x + 9, hy + 10); ctx.closePath(); ctx.fill();
+  ctx.globalAlpha = 1; stroke(ctx, 1.1);
+  // hood
+  ctx.globalAlpha = 0.8; ctx.fillStyle = c;
+  ctx.beginPath(); ctx.arc(x, hy - 1, 17.5, Math.PI * 0.92, Math.PI * 2.08); ctx.lineTo(x + 13, hy + 11); ctx.lineTo(x - 13, hy + 11); ctx.closePath();
+  ctx.moveTo(x + 12.5, hy + 2); ctx.arc(x, hy + 2, 12.5, 0, Math.PI * 2); // the face opening
+  ctx.fill('evenodd');
+  ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(x, hy - 1, 17.5, Math.PI * 0.92, Math.PI * 2.08); stroke(ctx, 1.1);
+  // face opening shows through: redraw nothing; a shine line and droplets
+  ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(x - 12, hy + 14); ctx.quadraticCurveTo(x - 15, hem - 10, x - 13, hem - 3); ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,.75)';
+  for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.arc(x - 8 + i * 5, hy + 18 + ((i * 7 + Math.floor(t * 2)) % 14), 0.9, 0, Math.PI * 2); ctx.fill(); }
+  ctx.restore();
 }
 
 function drawHair(ctx: Ctx, style: number, x: number, hy: number, c: string, t: number) {

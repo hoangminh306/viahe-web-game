@@ -58,6 +58,13 @@ export type ClientMsg =
   | { t: 'knock'; id: string } // ask to join a public room (by its public id)
   | { t: 'knock_ans'; kid: string; ok: boolean } // host: let them in or not
   | { t: 'kick'; id: string } // host: ask someone to leave
+  | { t: 'note_add'; text: string; color: string }
+  | { t: 'note_del'; id: string }
+  | { t: 'book'; table: number; at: number; note: string }
+  | { t: 'book_del'; id: string }
+  | { t: 'cat'; act: 'feed' | 'pet' | 'play' }
+  | { t: 'treat'; to: string; dr: number } // buy someone a drink
+  | { t: 'merge'; a: number; b: number | null } // push table b next to table a (null: split a off)
   | { t: 'move'; x: number; y: number; tx: number; ty: number; seat: number | null }
   | { t: 'drink'; dr: number | null }
   | { t: 'say'; text: string }
@@ -101,13 +108,22 @@ export type ServerMsg =
   | { t: 'voice'; id: string; audio: string; text: string; ms: number }
   | { t: 'radio'; by: string; url: string; title: string; credit: string }
   | { t: 'game'; table: number; state: BaseState | null; now: number }
-  | { t: 'error'; code: 'full' | 'bad_room' | 'bad_name' | 'rate' | 'seat_taken' | 'rps_alone' | 'rps_busy' | 'rps_not_seated' | 'photo_busy' | 'photo_not_seated' | 'game_busy' | 'game_need_more' | 'game_not_seated' | 'voice_bad' | 'banned' | 'knock_gone' | 'knock_wait' | 'knock_here' }
+  | { t: 'error'; code: 'full' | 'bad_room' | 'bad_name' | 'rate' | 'seat_taken' | 'rps_alone' | 'rps_busy' | 'rps_not_seated' | 'photo_busy' | 'photo_not_seated' | 'game_busy' | 'game_need_more' | 'game_not_seated' | 'voice_bad' | 'banned' | 'knock_gone' | 'knock_wait' | 'knock_here' | 'book_taken' }
   | { t: 'voice_ok'; n: number }
   | { t: 'rtc'; from: string; data: unknown }
   | { t: 'knock'; kid: string; n: string } // to the host
   | { t: 'knock_res'; ok: boolean; room?: string; name: string } // to the visitor
   | { t: 'kicked' }
+  | { t: 'notes'; list: Note[] }
+  | { t: 'bookings'; list: Booking[] }
+  | { t: 'cat'; cat: CatState; by?: string; act?: string; res?: string }
+  | { t: 'treat'; from: string; to: string; dr: number }
+  | { t: 'tables'; merges: [number, number][] }
   | { t: 'room_info'; pub: { id: string; on: boolean; name: string; city: string } | null };
+export interface Note { id: string; n: string; text: string; color: string; at: number; by: string } // by = browser token, to let the writer remove it
+export interface Booking { id: string; table: number; at: number; n: string; note: string; by: string }
+export interface CatState { hunger: number; love: number; energy: number; fav: string; favN: number; fedAt: number }
+export const NOTE_COLORS = ['#FFE27A', '#FFC4D6', '#BDE7C5', '#BFD7F5', '#F7C9A0'];
 export interface PublicRoom { id: string; name: string; city: string; lat: number; lon: number; n: number } // how many others the clip went to
 
 export interface PhotoPart { id: string; n: string; c: string; seat: number | null; dr: number | null; img: string | null }
