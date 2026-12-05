@@ -2,7 +2,7 @@
 // draws a number every few seconds with a rhyme; the first to fill a row shouts "Kinh!" and wins.
 import { obj, type BaseState, type Engine } from './types.ts';
 
-export const CALL_MS = 4800;
+export const CALL_MS = 8000; // long enough for the singer to finish a verse
 export interface LoTo extends BaseState {
   kind: 'loto';
   cards: Record<string, number[][]>; // 9×9, 0 = blank

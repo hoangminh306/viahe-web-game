@@ -1,8 +1,8 @@
 // Lô tô: the artist sings each number; tap the numbers on your card as they come, fill a row and shout KINH!
-import { CALL_MS, rowDone, type LoTo } from '../../../../shared/games/loto.ts';
+import { CALL_MS, rowDone, numVi, type LoTo } from '../../../../shared/games/loto.ts';
 import { el, runBar, type View, type ViewCtx } from './view';
 import { drawPerson } from '../../draw/people';
-import { drum, bell, say, hush, hasViVoice } from '../sound';
+import { drum, bell, say, hush, hasViVoice, sing, startBeat, stopBeat, unlockVoice, type Phrase } from '../sound';
 
 export function lotoView(root: HTMLElement, ctx: ViewCtx): View {
   const stage = el('div', 'ltstage');
@@ -20,7 +20,7 @@ export function lotoView(root: HTMLElement, ctx: ViewCtx): View {
   const snd = el('button', 'btn ltsnd'); snd.type = 'button';
   const sndLabel = () => { snd.textContent = muted ? '🔇 Bật tiếng' : '🔊 Tắt tiếng'; };
   sndLabel();
-  snd.onclick = () => { muted = !muted; localStorage.setItem('vh_loto_mute', muted ? '1' : '0'); sndLabel(); if (muted) hush(); else { bell(); if (cur) say(cur.line); } };
+  snd.onclick = () => { muted = !muted; localStorage.setItem('vh_loto_mute', muted ? '1' : '0'); sndLabel(); if (muted) hush(); else { unlockVoice(); bell(); if (cur && lastN) perform(cur.line, lastN); else if (cur) say(cur.line); } };
   const voiceNote = el('small', 'ltnote', hasViVoice() ? '' : 'Máy bạn chưa có giọng đọc tiếng Việt, nên chỉ nghe trống và chuông.');
   setTimeout(() => { voiceNote.textContent = hasViVoice() ? '' : 'Máy bạn chưa có giọng đọc tiếng Việt, nên chỉ nghe trống và chuông.'; }, 1500);
   root.append(stage, snd, voiceNote, barW, called, card, kinh, people);
@@ -52,6 +52,33 @@ export function lotoView(root: HTMLElement, ctx: ViewCtx): View {
   };
   raf = requestAnimationFrame(loop);
 
+  // How a lô tô singer calls a number: sometimes the hook "Con số gì ra, cờ ra con mấy…" on the beat,
+  // then the rhyme in short phrases going up and down, then the number held long and repeated.
+  const HOOKS = ['Con số gì ra, cờ ra con mấy, con mấy gì ra', 'Lô tô lô tô, lô tô đây', 'Hò ơ, con số gì ra', 'Ra rồi, ra rồi'];
+  const MELODY = [1.45, 1.15, 1.35, 0.95, 1.4, 1.05];
+  let callNo = 0;
+  function perform(line: string, n: number) {
+    const name = numVi(n);
+    let body = line.replace(/\(\d+\)/g, '');
+    const at = body.lastIndexOf(name);
+    if (at >= 0) body = body.slice(0, at);
+    // drop the lead-in to the number at the end ("…: số", "con số", "là…")
+    for (let k = 0; k < 4; k++) body = body.replace(/[\s:…,.!?]+$/u, '').replace(/\s*(là|số|con|nè|đây)$/iu, '');
+    const phrases: string[] = [];
+    for (const seg of body.split(/[,:…!?.]+/u).map((x) => x.trim()).filter(Boolean)) {
+      const w = seg.split(/\s+/);
+      if (w.length > 8) { const h = Math.ceil(w.length / 2); phrases.push(w.slice(0, h).join(' '), w.slice(h).join(' ')); } else phrases.push(seg);
+    }
+    const parts: Phrase[] = [];
+    if (callNo++ % 3 === 0) parts.push({ t: HOOKS[Math.floor(Math.random() * HOOKS.length)], pitch: 1.5, rate: 1.3 });
+    phrases.forEach((p, i) => parts.push({ t: p, pitch: MELODY[i % MELODY.length], rate: i % 2 ? 1.1 : 1.22 }));
+    parts.push({ t: 'là con số', pitch: 1.2, rate: 1.05 });
+    parts.push({ t: name, pitch: 1.6, rate: 0.72 }); // held long, up high
+    parts.push({ t: `${name}!`, pitch: 1.05, rate: 1.25 }); // said again, quick and low
+    startBeat();
+    if (!sing(parts, () => { stopBeat(); bell(0, 1568); })) setTimeout(stopBeat, 2400);
+  }
+  root.addEventListener('pointerdown', unlockVoice, { once: true });
   const view: View = {
     update(raw) {
       const s = raw as LoTo; cur = s;
@@ -60,7 +87,7 @@ export function lotoView(root: HTMLElement, ctx: ViewCtx): View {
       const last = s.called[s.called.length - 1];
       if (last && last !== lastN) {
         lastN = last; ball.textContent = String(last); ball.classList.remove('pop'); void ball.offsetWidth; ball.classList.add('pop');
-        if (!muted) { drum(0); drum(0.18); drum(0.36); bell(0.55); setTimeout(() => say(s.line), 700); }
+        if (!muted) { drum(0); drum(0.18); drum(0.36); bell(0.55); setTimeout(() => { if (lastN === last) perform(s.line, last); }, 650); }
       }
       if (s.over && s.winner && !wonSaid) { wonSaid = true; if (!muted) { for (let i = 0; i < 6; i++) drum(i * 0.12); bell(0.8, 1760); say(`Kinh rồi! ${ctx.nameOf(s.winner)} thắng rồi!`); } }
       if (!s.over && s.until !== lastUntil) { runBar(bar, s.until, CALL_MS, ctx); lastUntil = s.until; }
@@ -90,7 +117,7 @@ export function lotoView(root: HTMLElement, ctx: ViewCtx): View {
       }
       if (s.over && s.winner) bubble.textContent = `Kinh rồi! ${ctx.nameOf(s.winner)} thắng, cả xóm vỗ tay!`;
     },
-    destroy() { cancelAnimationFrame(raf); hush(); root.textContent = ''; },
+    destroy() { cancelAnimationFrame(raf); hush(); stopBeat(); root.textContent = ''; },
   };
   return view;
 }

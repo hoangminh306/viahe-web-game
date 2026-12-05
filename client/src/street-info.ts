@@ -225,7 +225,7 @@ export function openFootball() {
         const d = new Date(m.at).toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: new Date(m.at).getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined });
         if (d !== day) { day = d; list.appendChild(el('h4', 'iday', d)); }
         const row = el('div', 'irow match' + (m.state === 'in' ? ' live' : ''));
-        const mid = m.state === 'pre' ? hhmm(m.at) : `${m.hs} – ${m.as}`;
+        const mid = m.state === 'pre' ? hhmm(m.at) : m.hs !== '' && m.as !== '' ? `${m.hs} – ${m.as}` : 'Chưa có tỷ số';
         const h = el('span', 'tm'); h.append(crest(m.hl, m.home), el('span', '', k === 'vn' ? vi(m.home) : m.home));
         const a = el('span', 'tm r'); a.append(el('span', '', k === 'vn' ? vi(m.away) : m.away), crest(m.al, m.away));
         row.append(h, el('b', 'sc', mid), a);

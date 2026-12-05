@@ -99,11 +99,18 @@ async function music(tag: string) {
 }
 
 // ---------- football (ESPN public site API)
-interface EEvent { date: string; name: string; status: { type: { state: string; detail: string; shortDetail?: string } }; competitions: { competitors: { homeAway: string; score?: string | { displayValue?: string }; team: { displayName: string; shortDisplayName?: string; logo?: string; logos?: { href: string }[] } }[]; venue?: { fullName?: string } }[]; league?: { name?: string }; season?: { displayName?: string } }
-function toMatch(e: EEvent, league: string) {
+interface EStatus { type: { state: string; detail: string; shortDetail?: string } }
+interface EEvent { id?: string; date: string; name: string; status?: EStatus; competitions: { status?: EStatus; competitors: { homeAway: string; score?: string | { displayValue?: string; value?: number }; team: { displayName: string; shortDisplayName?: string; logo?: string; logos?: { href: string }[] } }[]; venue?: { fullName?: string } }[]; league?: { name?: string }; season?: { displayName?: string } }
+export function toMatch(e: EEvent, league: string) {
   const c = e.competitions?.[0];
   const side = (h: string) => c?.competitors.find((x) => x.homeAway === h);
-  const score = (s: unknown) => (typeof s === 'object' && s ? (s as { displayValue?: string }).displayValue : s as string | undefined) ?? '';
+  const score = (s: unknown): string => {
+    if (s === null || s === undefined) return '';
+    if (typeof s === 'object') { const o = s as { displayValue?: string; value?: number }; return o.displayValue ?? (typeof o.value === 'number' ? String(o.value) : ''); }
+    return String(s);
+  };
+  // the scoreboard puts status on the event, a team's schedule puts it on the competition
+  const st = e.status ?? c?.status;
   const home = side('home'), away = side('away');
   // crest for clubs, flag for national teams (ESPN serves both as the team logo)
   const logo = (t?: { logo?: string; logos?: { href: string }[] }) => { const u = t?.logo ?? t?.logos?.[0]?.href ?? ''; return /^https:\/\//.test(u) ? u : ''; };
@@ -111,8 +118,9 @@ function toMatch(e: EEvent, league: string) {
     at: Date.parse(e.date), league,
     home: home?.team.shortDisplayName ?? home?.team.displayName ?? '?', away: away?.team.shortDisplayName ?? away?.team.displayName ?? '?',
     hs: score(home?.score), as: score(away?.score), hl: logo(home?.team), al: logo(away?.team),
-    state: e.status?.type?.state ?? 'pre', // pre | in | post
-    detail: e.status?.type?.shortDetail ?? e.status?.type?.detail ?? '',
+    state: st?.type?.state ?? 'pre', // pre | in | post
+    detail: st?.type?.shortDetail ?? st?.type?.detail ?? '',
+    id: e.id ?? '',
   };
 }
 // Asian Cup 2027 group E, as published by AFC on 26/10/2026 (Vietnam time). Used only until ESPN lists them.
@@ -121,7 +129,7 @@ const KNOWN_VN = [
   { at: vnTime('2027-01-11T20:30'), home: 'Vietnam', away: 'UAE' },
   { at: vnTime('2027-01-15T17:30'), home: 'Vietnam', away: 'Hàn Quốc' },
   { at: vnTime('2027-01-20T20:30'), home: 'Vietnam', away: 'Yemen' },
-].map((m) => ({ ...m, league: 'Asian Cup 2027 · bảng E', hs: '', as: '', hl: '', al: '', state: 'pre', detail: '' }));
+].map((m) => ({ ...m, league: 'Asian Cup 2027 · bảng E', hs: '', as: '', hl: '', al: '', state: 'pre', detail: '', id: '' }));
 const ymd = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, '');
 const LEAGUES: Record<string, { code: string; name: string }> = {
   epl: { code: 'eng.1', name: 'Ngoại hạng Anh' },
@@ -145,6 +153,16 @@ async function football(which: string) {
       // ESPN often lists a team's next tournament late; fall back to fixtures already announced by AFC
       if (!upcoming.length) upcoming = KNOWN_VN.filter((m) => m.at >= now - 3 * 3600_000);
       const recent = sorted.filter((m) => m.state === 'post' || m.at < now - 3 * 3600_000).slice(-3).reverse();
+      // a finished match that came without a score: ask ESPN's match summary for it
+      await Promise.all(recent.map(async (m) => {
+        if (m.state === 'pre') m.state = 'post';
+        if ((m.hs && m.as) || !m.id) return;
+        try {
+          const sum = await get(`https://site.api.espn.com/apis/site/v2/sports/soccer/all/summary?event=${m.id}`) as { header?: { competitions?: { competitors?: { homeAway: string; score?: string }[] }[] } };
+          const cs = sum.header?.competitions?.[0]?.competitors ?? [];
+          m.hs = String(cs.find((x) => x.homeAway === 'home')?.score ?? ''); m.as = String(cs.find((x) => x.homeAway === 'away')?.score ?? '');
+        } catch { /* keep it blank */ }
+      }));
       return { title: 'Đội tuyển Việt Nam', upcoming, recent, matches: [...upcoming, ...recent] };
     }
     const L = LEAGUES[which]; if (!L) throw new Error('unknown league');
