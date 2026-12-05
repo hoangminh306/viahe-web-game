@@ -59,6 +59,8 @@ async function news() {
 const RB = ['https://de1.api.radio-browser.info', 'https://de2.api.radio-browser.info', 'https://fi1.api.radio-browser.info', 'https://nl1.api.radio-browser.info'];
 const RADIO_SETS: Record<string, string> = {
   vn: 'countrycode=VN',
+  // Vietnamese-language stations anywhere (VN, Little Saigon…), music only: news/talk dropped below
+  vnmusic: 'language=vietnamese',
   lofi: 'tag=lofi',
   jazz: 'tag=jazz',
   acoustic: 'tag=acoustic',
@@ -74,6 +76,7 @@ async function radio(set: string) {
     if (!list) throw new Error('radio-browser down');
     // https only (the game is served over https), and skip duplicates by name
     const seen = new Set<string>();
+    if (set === 'vnmusic') list = list.filter((s) => !/news|talk|tin t|thời sự|thoi su|giao thông|giao thong|religio|phật|công giáo|kinh thánh/i.test(`${s.tags} ${s.name}`));
     return list.filter((s) => s.lastcheckok && /^https:\/\//.test(s.url_resolved) && !seen.has(s.name.trim().toLowerCase()) && seen.add(s.name.trim().toLowerCase()))
       .slice(0, 24)
       .map((s) => ({ id: s.stationuuid, name: s.name.trim().slice(0, 60), url: s.url_resolved, hls: !!s.hls || /\.m3u8(\?|$)/.test(s.url_resolved), tags: s.tags.split(',').slice(0, 3).join(', '), bitrate: s.bitrate }));
@@ -82,13 +85,15 @@ async function radio(set: string) {
 
 // ---------- royalty-free music (Creative Commons tracks on Jamendo)
 interface JTrack { id: string; name: string; artist_name: string; audio: string; duration: number; license_ccurl: string; shareurl: string; audiodownload_allowed?: boolean }
-const MUSIC_TAGS = ['lofi', 'chillout', 'acoustic', 'jazz', 'piano'];
+const MUSIC_TAGS = ['lofi', 'chillout', 'acoustic', 'jazz', 'piano', 'vietnamese'];
 async function music(tag: string) {
   const id = process.env.JAMENDO_CLIENT_ID;
   if (!id) return { needsKey: true, tracks: [] };
   if (!MUSIC_TAGS.includes(tag)) throw new Error('unknown tag');
   return cached(`music:${tag}`, 60 * 60_000, async () => {
-    const j = await get(`https://api.jamendo.com/v3.0/tracks/?client_id=${encodeURIComponent(id)}&format=json&limit=30&tags=${tag}&order=popularity_month&audioformat=mp32&include=licenses`) as { results: JTrack[] };
+    // Vietnamese artists on Jamendo are few: search loosely by tag and text instead of an exact tag
+    const q = tag === 'vietnamese' ? 'fuzzytags=vietnamese+vietnam+asian&search=vietnam' : `tags=${tag}`;
+    const j = await get(`https://api.jamendo.com/v3.0/tracks/?client_id=${encodeURIComponent(id)}&format=json&limit=30&${q}&order=popularity_total&audioformat=mp32&include=licenses`) as { results: JTrack[] };
     return { needsKey: false, tracks: j.results.filter((t) => /^https:\/\//.test(t.audio)).map((t) => ({ id: t.id, name: t.name.slice(0, 80), artist: t.artist_name.slice(0, 60), url: t.audio, dur: t.duration, license: t.license_ccurl, page: t.shareurl })) };
   });
 }

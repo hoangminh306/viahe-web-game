@@ -114,7 +114,7 @@ document.addEventListener('pointerdown', () => { if (now && audio.paused && !mut
 
 export function openRadio() {
   const body = open('Đài radio của quán', 'Chọn một đài hay một bài: cả quán cùng nghe. Ai cũng tắt tiếng riêng được.');
-  tabs(body, [['vn', 'Đài Việt Nam'], ['lofi', 'Lofi'], ['jazz', 'Jazz'], ['music', 'Nhạc không bản quyền']], (k, list) => {
+  tabs(body, [['vnmusic', 'Nhạc Việt'], ['vn', 'Đài Việt Nam'], ['lofi', 'Lofi'], ['jazz', 'Jazz'], ['music', 'Nhạc không bản quyền']], (k, list) => {
     loading(list);
     if (k === 'music') return void musicTab(list);
     api<Station[]>(`/api/radio?set=${k}`).then((ss) => {
@@ -126,13 +126,13 @@ export function openRadio() {
         row.onclick = () => pick(s.url, s.name, 'radio-browser.info', s.hls);
         list.appendChild(row);
       }
-      list.appendChild(el('p', 'icredit', 'Danh sách đài từ radio-browser.info. Đài phát trực tiếp từ nhà đài.'));
+      list.appendChild(el('p', 'icredit', k === 'vnmusic' ? 'Các đài phát nhạc tiếng Việt (trong và ngoài nước) từ radio-browser.info, nhà đài lo bản quyền bài hát. Quán không tự phát file nhạc Việt có bản quyền.' : 'Danh sách đài từ radio-browser.info. Đài phát trực tiếp từ nhà đài.'));
     }, (e) => failed(list, e));
   });
 }
 async function musicTab(list: HTMLElement) {
   list.textContent = '';
-  const tags: [string, string][] = [['lofi', 'Lofi'], ['chillout', 'Chill'], ['acoustic', 'Acoustic'], ['jazz', 'Jazz'], ['piano', 'Piano']];
+  const tags: [string, string][] = [['lofi', 'Lofi'], ['chillout', 'Chill'], ['acoustic', 'Acoustic'], ['jazz', 'Jazz'], ['piano', 'Piano'], ['vietnamese', 'Nghệ sĩ Việt']];
   const chips = el('div', 'ichips'), tracks = el('div', '');
   list.append(chips, tracks);
   const load = async (tag: string) => {
@@ -142,6 +142,7 @@ async function musicTab(list: HTMLElement) {
       const r = await api<{ needsKey: boolean; tracks: Track[] }>(`/api/music?tag=${tag}`);
       tracks.textContent = '';
       if (r.needsKey) { tracks.appendChild(el('p', 'iload', 'Chủ quán chưa cài khóa Jamendo (JAMENDO_CLIENT_ID) trên máy chủ, nên chưa có nhạc. Nghe radio trước nha!')); return; }
+      if (!r.tracks.length) tracks.appendChild(el('p', 'iload', 'Chưa tìm thấy bài nào ở mục này, thử mục khác nha.'));
       r.tracks.forEach((t, i) => {
         const row = el('div', 'irow trk');
         const play = el('button', 'iplay', '▶'); play.type = 'button'; play.setAttribute('aria-label', `Mở ${t.name}`);
