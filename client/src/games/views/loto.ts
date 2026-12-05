@@ -23,7 +23,9 @@ export function lotoView(root: HTMLElement, ctx: ViewCtx): View {
   snd.onclick = () => { muted = !muted; localStorage.setItem('vh_loto_mute', muted ? '1' : '0'); sndLabel(); if (muted) hush(); else { unlockVoice(); bell(); if (cur && lastN) perform(cur.line, lastN); else if (cur) say(cur.line); } };
   const voiceNote = el('small', 'ltnote', hasViVoice() ? '' : 'Máy bạn chưa có giọng đọc tiếng Việt, nên chỉ nghe trống và chuông.');
   setTimeout(() => { voiceNote.textContent = hasViVoice() ? '' : 'Máy bạn chưa có giọng đọc tiếng Việt, nên chỉ nghe trống và chuông.'; }, 1500);
-  root.append(stage, snd, voiceNote, barW, called, card, kinh, people);
+  const leave = el('button', 'btn ltleave', '🚪 Nghỉ chơi lô tô'); leave.type = 'button';
+  leave.onclick = () => { hush(); ctx.act({ quit: true }); document.getElementById('gameclose')?.click(); };
+  root.append(stage, snd, voiceNote, barW, called, card, kinh, people, leave);
   const marks = new Set<number>();
   let cur: LoTo | null = null, lastUntil = 0, lastN = 0, raf = 0, wonSaid = false;
   let greeted = false;
@@ -57,7 +59,10 @@ export function lotoView(root: HTMLElement, ctx: ViewCtx): View {
   const HOOKS = ['Con số gì ra, cờ ra con mấy, con mấy gì ra', 'Lô tô lô tô, lô tô đây', 'Hò ơ, con số gì ra', 'Ra rồi, ra rồi'];
   const MELODY = [1.45, 1.15, 1.35, 0.95, 1.4, 1.05];
   let callNo = 0;
+  // closed with ×: the game goes on, but quietly
+  const onScreen = () => root.isConnected && !!document.getElementById('gameov')?.classList.contains('on');
   function perform(line: string, n: number) {
+    if (!onScreen()) return;
     const name = numVi(n);
     let body = line.replace(/\(\d+\)/g, '');
     const at = body.lastIndexOf(name);
@@ -87,7 +92,7 @@ export function lotoView(root: HTMLElement, ctx: ViewCtx): View {
       const last = s.called[s.called.length - 1];
       if (last && last !== lastN) {
         lastN = last; ball.textContent = String(last); ball.classList.remove('pop'); void ball.offsetWidth; ball.classList.add('pop');
-        if (!muted) { drum(0); drum(0.18); drum(0.36); bell(0.55); setTimeout(() => { if (lastN === last) perform(s.line, last); }, 650); }
+        if (!muted && onScreen()) { drum(0); drum(0.18); drum(0.36); bell(0.55); setTimeout(() => { if (lastN === last) perform(s.line, last); }, 650); }
       }
       if (s.over && s.winner && !wonSaid) { wonSaid = true; if (!muted) { for (let i = 0; i < 6; i++) drum(i * 0.12); bell(0.8, 1760); say(`Kinh rồi! ${ctx.nameOf(s.winner)} thắng rồi!`); } }
       if (!s.over && s.until !== lastUntil) { runBar(bar, s.until, CALL_MS, ctx); lastUntil = s.until; }

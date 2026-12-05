@@ -77,6 +77,12 @@ export const loto: Engine<LoTo> = {
   },
   act(s, id, a) {
     const m = obj(a);
+    if (m.quit && s.players.includes(id) && !s.over) {
+      // leaving the show: your card goes; when nobody is left the stage closes
+      s.players = s.players.filter((p) => p !== id); delete s.cards[id];
+      if (!s.players.length) { s.over = true; s.line = 'Hết người dò rồi, cô Út xin phép tan sân khấu nha!'; }
+      s.v++; return;
+    }
     if (s.over || !s.players.includes(id) || typeof m.kinh !== 'number') return;
     const row = s.cards[id]?.[m.kinh];
     if (!row) return;

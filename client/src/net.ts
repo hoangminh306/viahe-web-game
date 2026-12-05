@@ -1,6 +1,6 @@
 // WebSocket client for the VIAHE server, with automatic reconnect.
 // When no server URL is configured (e.g. the single-file preview) the game runs offline with NPCs only.
-import type { ClientMsg, ServerMsg, PlayerState, RoomWeather, EmoteKind, RpsPick, Photo, GameKind, BaseState, Note, Booking, CatState } from '../../shared/protocol';
+import type { YtState, ClientMsg, ServerMsg, PlayerState, RoomWeather, EmoteKind, RpsPick, Photo, GameKind, BaseState, Note, Booking, CatState } from '../../shared/protocol';
 
 export type NetStatus = 'offline' | 'connecting' | 'online';
 
@@ -18,6 +18,7 @@ export interface NetHandlers {
   photos(list: Photo[]): void;
   voice(id: string, audio: string, text: string, ms: number): void;
   radio(m: { by: string; url: string; title: string; credit: string }): void;
+  yt(v: YtState | null, now: number, by?: string, op?: string): void;
   voiceOk(n: number): void;
   rtc(from: string, data: unknown): void;
   knock(kid: string, n: string): void;
@@ -74,6 +75,7 @@ export class Net {
       else if (m.t === 'photos') this.h.photos(m.list);
       else if (m.t === 'voice') this.h.voice(m.id, m.audio, m.text, m.ms);
       else if (m.t === 'radio') this.h.radio(m);
+      else if (m.t === 'yt') this.h.yt(m.v, m.now, m.by, m.op);
       else if (m.t === 'voice_ok') this.h.voiceOk(m.n);
       else if (m.t === 'rtc') this.h.rtc(m.from, m.data);
       else if (m.t === 'knock') this.h.knock(m.kid, m.n);
@@ -131,6 +133,7 @@ export class Net {
   merge(a: number, b: number | null) { this.send({ t: 'merge', a, b }); }
   look(f: string, c: string) { if (this.joinMsg) { this.joinMsg = { ...this.joinMsg, f, c } as typeof this.joinMsg; } this.send({ t: 'look', f, c }); }
   radio(url: string, title: string, credit: string) { this.send({ t: 'radio', url, title, credit }); }
+  yt(op: 'load' | 'play' | 'pause' | 'seek' | 'stop', id?: string, pos?: number) { this.send({ t: 'yt', op, id, pos }); }
   gameStart(kind: GameKind) { this.send({ t: 'game_start', kind }); }
   gameAct(a: unknown) { this.send({ t: 'game_act', a }); }
   photoStart() { this.send({ t: 'photo_start' }); }

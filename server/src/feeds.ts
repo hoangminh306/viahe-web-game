@@ -64,6 +64,8 @@ const RADIO_SETS: Record<string, string> = {
   lofi: 'tag=lofi',
   jazz: 'tag=jazz',
   acoustic: 'tag=acoustic',
+  // live football commentary: VOV (tường thuật các trận đội tuyển) first, then sports talk stations
+  sport: 'name=VOV|tag=football|tag=sports|tag=sport',
 };
 interface RBStation { name: string; url_resolved: string; favicon: string; tags: string; codec: string; bitrate: number; hls: number; lastcheckok: number; stationuuid: string }
 async function radio(set: string) {
@@ -71,7 +73,11 @@ async function radio(set: string) {
   return cached(`radio:${set}`, 60 * 60_000, async () => {
     let list: RBStation[] | null = null;
     for (const host of RB) {
-      try { list = await get(`${host}/json/stations/search?${q}&hidebroken=true&order=clickcount&reverse=true&limit=60`) as RBStation[]; break; } catch { /* next mirror */ }
+      try {
+        // a set may be several searches joined by "|", merged in order
+        const parts = await Promise.all(q.split('|').map((one) => get(`${host}/json/stations/search?${one}&hidebroken=true&order=clickcount&reverse=true&limit=${q.includes('|') ? 25 : 60}`) as Promise<RBStation[]>));
+        list = parts.flat(); break;
+      } catch { /* next mirror */ }
     }
     if (!list) throw new Error('radio-browser down');
     // https only (the game is served over https), and skip duplicates by name

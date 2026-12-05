@@ -278,3 +278,23 @@ export function drawGlowHouse(ctx: Ctx, t: number, dark: number, busy: boolean, 
   }
   ctx.restore();
 }
+
+// The green house's blank board lights up as a little cinema marquee while the room watches a video.
+export const MARQUEE = { x0: 733, x1: 877, y0: 92, y1: 137 };
+export function drawMarquee(ctx: Ctx, t: number, by: string, playing: boolean) {
+  if (!hasArt('street')) return;
+  const { x0, x1, y0, y1 } = MARQUEE, cx = (x0 + x1) / 2;
+  ctx.save();
+  ctx.fillStyle = '#10241A'; rr(ctx, x0 + 2, y0 + 2, x1 - x0 - 4, y1 - y0 - 4, 5); ctx.fill();
+  for (let i = 0; i < 16; i++) { // chasing bulbs
+    const on = (Math.floor(t * 6) + i) % 3 === 0;
+    ctx.fillStyle = on ? '#FFE27A' : '#8A6A2A';
+    const k = i / 16, px = x0 + 4 + k * (x1 - x0 - 8);
+    ctx.beginPath(); ctx.arc(px, y0 + 5, 1.8, 0, Math.PI * 2); ctx.arc(px, y1 - 5, 1.8, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.textAlign = 'center'; ctx.shadowColor = '#7CFFB2'; ctx.shadowBlur = 8;
+  ctx.fillStyle = '#C9FFE0'; ctx.font = `800 15px ${FONT}`; ctx.fillText(playing ? '📺 ĐANG CHIẾU' : '📺 TẠM DỪNG', cx, y0 + 25);
+  ctx.shadowBlur = 0; ctx.fillStyle = '#E8DCC4'; ctx.font = `700 9px ${FONT}`;
+  ctx.fillText(`${by} mở · bấm để xem chung`.slice(0, 34), cx, y0 + 38);
+  ctx.restore();
+}

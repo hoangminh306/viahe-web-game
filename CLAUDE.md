@@ -90,3 +90,10 @@ Design doc: https://claude.ai/artifact/SxM6DWrdUUxeM6Qg3tco8X · Idea board: htt
 - Chess pieces are our own SVG shapes in `games/views/chesspieces.ts`; board has a wooden frame, a–h/1–8, last-move squares, a pulsing check square and player bars with captured pieces and material lead.
 - Background photo: separate `#bgup` button; the "ảnh của tôi" option is hidden until a photo exists.
 - Map tiles: OSM → OSM.de → OSM.fr, no keys (CARTO removed).
+
+## Xem chung, đá cầu, bói tình duyên (Dec 2026)
+- `client/src/watch.ts` + server `yt` message: one YouTube screen per room (`room.yt: YtState` = id, pos at server time `at`, playing). Clients follow it with the IFrame API (youtube-nocookie host); own play/pause/seek on the YouTube controls are sent back (ignored for 1.5 s after applying a remote change). Closing the dialog only mutes this device. Green house sign becomes a marquee while something is on (`drawMarquee`).
+- `shared/games/dacau.ts`: timing game, shuttle flies to `to` landing at `land`; kick within EARLY/LATE ms; 3 hearts; solo = tâng cầu. NPC bots plan a kick time per flight.
+- `client/src/games/love.ts`: two people → con giáp relations, can-year ngũ hành, zodiac element, life path → % (deterministic). Only the % is said aloud to the room.
+- Lô tô: `{quit}` removes your card; "Nghỉ chơi lô tô" button; no sound while the dialog is closed. Radio has a "⚽ Tường thuật bóng đá" set (`sport`: VOV + football/sports tags); the football panel links to it.
+- `#npvol` slider: styles reset (global input padding made the track's end unreachable).

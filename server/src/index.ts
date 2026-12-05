@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
 import {
   MAX_PLAYERS_PER_ROOM, SEAT_COUNT, MENU_COUNT, ROOM_RE, COLOR_RE, SEATS_PER_TABLE, PHOTO_IMG_MAX, PHOTO_COUNTDOWN_MS, VOICE_MAX_MS, VOICE_AUDIO_MAX, AUDIO_RE, normAudio, FACE_RE, isEmote, NOTE_COLORS, type PublicRoom, type Note, type Booking,
-  type ClientMsg, type ServerMsg, type PlayerState, type RoomWeather, type EmoteKind, type Photo, type PhotoPart,
+  type ClientMsg, type YtState, YT_ID_RE, type ServerMsg, type PlayerState, type RoomWeather, type EmoteKind, type Photo, type PhotoPart,
 } from '../../shared/protocol.ts';
 import { cleanText } from './filter.ts';
 import { resolve, isPick, PICK_MS, type RpsGame } from './rps.ts';
@@ -32,6 +32,7 @@ interface Client {
   lastNote: number;
   lastCat: number;
   lastTreat: number;
+  lastYt: number;
   tok: string;
   alive: boolean;
 }
@@ -57,6 +58,7 @@ interface Room {
   knocks: Map<string, Client>; // visitors waiting at the door
   keep: Keep; // notes wall, bookings, cat (outlive the room)
   merges: [number, number][]; // tables pushed together
+  yt: YtState | null; // the shared screen
 }
 
 interface TableGame { table: number; eng: Engine<BaseState>; s: BaseState; sentV: number; sentAt: number; endedAt: number }
@@ -155,7 +157,7 @@ function handle(c: Client, msg: ClientMsg) {
       if (!name) return send(c.ws, { t: 'error', code: 'bad_name' });
       leave(c);
       let room = rooms.get(code);
-      if (!room) { room = { code, clients: new Set(), host: null, weather: null, dirty: true, rps: new Map(), shoots: new Map(), photos: [], games: new Map(), radio: null, pub: null, bans: new Map(), knocks: new Map(), keep: keepOf(code), merges: [] }; rooms.set(code, room); }
+      if (!room) { room = { code, clients: new Set(), host: null, weather: null, dirty: true, rps: new Map(), shoots: new Map(), photos: [], games: new Map(), radio: null, pub: null, bans: new Map(), knocks: new Map(), keep: keepOf(code), merges: [], yt: null }; rooms.set(code, room); }
       if (room.clients.size >= MAX_PLAYERS_PER_ROOM) return send(c.ws, { t: 'error', code: 'full' });
       c.tok = typeof msg.tok === 'string' ? msg.tok.slice(0, 40) : '';
       if (c.tok && (room.bans.get(c.tok) ?? 0) > Date.now()) return send(c.ws, { t: 'error', code: 'banned' });
@@ -170,6 +172,7 @@ function handle(c: Client, msg: ClientMsg) {
       send(c.ws, { t: 'welcome', id: s.id, room: code, host: room.host === c });
       if (room.photos.length) send(c.ws, { t: 'photos', list: room.photos });
       if (room.radio) send(c.ws, { t: 'radio', ...room.radio });
+      if (room.yt) send(c.ws, { t: 'yt', v: room.yt, now: Date.now() });
       send(c.ws, { t: 'notes', list: room.keep.notes.map(pubNote) });
       send(c.ws, { t: 'bookings', list: room.keep.bookings.map(pubBook) });
       send(c.ws, { t: 'cat', cat: room.keep.cat });
@@ -417,6 +420,27 @@ function handle(c: Client, msg: ClientMsg) {
       broadcast(room, { t: 'radio', by: s.n, url, title: room.radio?.title ?? '', credit: room.radio?.credit ?? '' });
       return;
     }
+    case 'yt': {
+      // one shared screen per room: anyone can put on a video, pause, play or jump; everyone follows
+      const room = c.room;
+      if (!room) return;
+      const t = Date.now();
+      if (t - c.lastYt < 400) return;
+      c.lastYt = t;
+      const at = (y: YtState) => y.pos + (y.playing ? (t - y.at) / 1000 : 0);
+      const pos = typeof msg.pos === 'number' && isFinite(msg.pos) ? Math.min(24 * 3600, Math.max(0, msg.pos)) : null;
+      if (msg.op === 'load') {
+        if (typeof msg.id !== 'string' || !YT_ID_RE.test(msg.id)) return;
+        room.yt = { id: msg.id, title: cleanText(String(msg.title ?? '')).slice(0, 100), by: s.n, pos: 0, playing: true, at: t };
+      } else if (!room.yt) return;
+      else if (msg.op === 'stop') room.yt = null;
+      else if (msg.op === 'play') room.yt = { ...room.yt, pos: pos ?? at(room.yt), playing: true, at: t };
+      else if (msg.op === 'pause') room.yt = { ...room.yt, pos: pos ?? at(room.yt), playing: false, at: t };
+      else if (msg.op === 'seek' && pos !== null) room.yt = { ...room.yt, pos, at: t };
+      else return;
+      broadcast(room, { t: 'yt', v: room.yt, now: t, by: s.n, op: msg.op });
+      return;
+    }
     case 'game_start': {
       const room = c.room;
       if (!room || !isGameKind(msg.kind)) return;
@@ -464,7 +488,7 @@ const wss = new WebSocketServer({ server: http, maxPayload: 256 * 1024 });
 
 wss.on('connection', (ws) => {
   const c: Client = {
-    ws, room: null, lastSay: 0, lastPhoto: 0, lastVoice: 0, lastRadio: 0, rtcWindow: 0, rtcCount: 0, lastKnock: 0, lastNote: 0, lastCat: 0, lastTreat: 0, tok: '', alive: true,
+    ws, room: null, lastSay: 0, lastPhoto: 0, lastVoice: 0, lastRadio: 0, rtcWindow: 0, rtcCount: 0, lastKnock: 0, lastNote: 0, lastCat: 0, lastTreat: 0, lastYt: 0, tok: '', alive: true,
     state: { id: randomUUID().slice(0, 8), n: '', c: '#C46A2B', x: 560, y: 300, tx: 560, ty: 300, seat: null, dr: null },
   };
   ws.on('pong', () => { c.alive = true; });

@@ -32,7 +32,7 @@
     <p class="lbl">Phòng của bạn</p>
     <div class="row"><span class="chip" id="roomc">…</span><button class="btn" type="button" id="copyb">Copy link mời</button></div>
     <div class="plist" id="plist" hidden></div>
-    <div class="row mt"><button class="btn" type="button" id="mapb">🗺️ Bản đồ quán</button><button class="btn" type="button" id="notesb">📌 Bảng lời nhắn</button><button class="btn" type="button" id="bookb">📅 Đặt bàn</button></div>
+    <div class="row mt"><button class="btn" type="button" id="mapb">🗺️ Bản đồ quán</button><button class="btn" type="button" id="notesb">📌 Bảng lời nhắn</button><button class="btn" type="button" id="bookb">📅 Đặt bàn</button><button class="btn" type="button" id="watchb">📺 Xem chung</button></div>
     <form class="row mt" id="roomf"><input id="roomi" maxlength="30" placeholder="Nhập mã phòng của bạn bè"><button class="btn" type="submit">Vào</button></form>
     <div class="row mt">
       <select id="citysel" aria-label="Thành phố"></select>
@@ -126,6 +126,16 @@
   <div class="cam"><video id="pvideo" playsinline muted></video><div class="pnum" id="pnum"></div></div>
   <p id="pmsg" class="small"></p>
 </div></div>
+<div class="ov" id="watchov"><div class="dlg watchdlg">
+  <button class="x" type="button" data-close aria-label="Đóng">×</button>
+  <h2>📺 Hàng ghế xem chung</h2><p class="small">Dán link YouTube rồi bấm Chiếu: cả phòng xem cùng một khoảnh khắc. Ai bấm dừng, tua hay phát thì mọi người theo.</p>
+  <form id="watchf" class="row wform"><input id="watchurl" inputmode="url" autocomplete="off" placeholder="Dán link YouTube (youtube.com/watch?v=… hoặc youtu.be/…)" aria-label="Link YouTube"><button class="btn pri" type="submit">Chiếu</button></form>
+  <p class="ytnow" id="ytnow"></p>
+  <div class="ytwrap"><div id="ytbox"></div><p class="ytmsg" id="ytempty">Màn hình đang trống. Dán một link để mở phim, ca nhạc hay highlight bóng đá nha.</p><button class="btn pri ytask" type="button" id="ytask" hidden>▶ Bấm để xem cùng cả phòng</button><div class="ytreacts" id="ytreacts" aria-hidden="true"></div></div>
+  <div class="row ytrow"><div id="ytemo" class="ytemo"><button type="button" data-k="haha" aria-label="Haha">😂</button><button type="button" data-k="heart" aria-label="Thương">❤️</button><button type="button" data-k="wow" aria-label="Wow">😮</button><button type="button" data-k="clap" aria-label="Vỗ tay">👏</button><button type="button" data-k="fire" aria-label="Cháy">🔥</button><button type="button" data-k="sad" aria-label="Buồn">😢</button></div>
+  <button class="btn" type="button" id="ytmute">🔊 Tắt tiếng máy tôi</button><button class="btn" type="button" id="ytstop" hidden>⏹ Tắt màn hình chung</button></div>
+  <p class="small">Đóng bảng này thì chỉ máy bạn tắt tiếng, cả phòng vẫn xem tiếp. Video phát từ YouTube, quyền phát do YouTube và chủ kênh quyết định.</p>
+</div></div>
 <div class="ov game" id="gameov"><div class="dlg gamedlg">
   <button class="x" type="button" id="gameclose" aria-label="Đóng">×</button>
   <h2 id="gametitle"></h2>
@@ -150,7 +160,7 @@
   <button type="button" id="npopen" class="npdisc" aria-label="Mở danh sách đài">📻</button>
   <div class="nptxt"><b id="nptitle"></b><small id="npsub"></small></div>
   <button type="button" id="npplay" class="npplay" aria-label="Nghe cùng quán" hidden>▶ Nghe</button>
-  <input id="npvol" type="range" min="0" max="1" step="0.05" aria-label="Âm lượng">
+  <input id="npvol" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="Âm lượng">
   <button type="button" id="npmute" aria-label="Tắt tiếng ở máy tôi">🔊</button>
   <button type="button" id="npoff" aria-label="Tắt loa cả quán">⏹</button>
 </div>

@@ -1,4 +1,6 @@
 // VIAHE Online: game loop, world state, input and UI wiring.
+import { love, type LoveResult } from './games/love';
+import { initWatch, onYt, openWatch, floatReact, watching } from './watch';
 import { W, H, WALK, TABLES, SEATS, COUNTER, MENU, SHIRTS, CITIES } from './config';
 import { ROOM_RE, skyLabel, type PlayerState, type RoomWeather, type EmoteKind } from '../../shared/protocol';
 import { rand, pick } from './draw/util';
@@ -20,7 +22,7 @@ import { openCalendar, openSchedule } from './cafe-day';
 import { ALTAR, TELLER, RADIO, NEWS, BOARD, drawAltar, drawTeller, drawShake, burst, drawBits, drawRadio, drawNewsStand, drawBoard } from './draw/spots';
 import { Cams, drawCamBubble } from './cam';
 import { actions, initNotes, openNotes, setNotes, noteCount, initBookings, openBookings, setBookings, heldNow, bookingsNow, catState, setCat } from './social';
-import { NOTEB, drawNoteBoard, drawHeld, drawCanopy, CANOPY, glowBox, drawGlowHouse } from './draw/spots';
+import { NOTEB, drawNoteBoard, drawHeld, drawCanopy, CANOPY, glowBox, drawGlowHouse, MARQUEE, drawMarquee } from './draw/spots';
 import { catNeed, catAct as catActLocal, catTick } from '../../shared/cat';
 import { initRooms, setRoomInfo, onKnock, renderPeople, token } from './rooms';
 import { setApiBase, initRadio, onRadio, openRadio, openNews, openFootball, openLottery, primeFootball, nextVN, vnName, playing as radioOn } from './street-info';
@@ -204,7 +206,7 @@ const net = new Net(serverUrl, {
     const a = peers.get(id);
     if (!a) return;
     if (k.startsWith('arr_')) { const to = { x: a.tx, y: a.ty }; a.arrive = startArrival(k as ArrivalKind, to, now()); a.x = a.arrive.bx; a.y = a.arrive.by; return; }
-    a.emo = k; a.emoAt = now();
+    a.emo = k; a.emoAt = now(); floatReact(k);
     if (k === 'cheers') chainCheers(a);
   },
   error(code) {
@@ -258,6 +260,7 @@ const net = new Net(serverUrl, {
     miclbl.textContent = n ? `Đã gửi tới ${n} người` : 'Phòng chưa có ai khác';
     setTimeout(() => { if (!ptt.recording) miclbl.textContent = 'Giữ để nói'; }, 2000);
   },
+  yt(v, t, by, op) { onYt(v, t, by, op); },
   radio(m) {
     onRadio(m);
     if (m.url && m.by !== me.n) sayOn(staff, `${m.by} vừa mở ${m.title || 'nhạc'} nè!`);
@@ -419,6 +422,7 @@ function render(t: number) {
   if (trungthu()) drawMoon(ctx, dk);
   drawStreet(ctx);
   drawGlowHouse(ctx, t, dk, glowIn > 0);
+  { const w = watching(); if (w) drawMarquee(ctx, t, w.by, w.playing); }
   if (trungthu()) drawTrungThuBack(ctx, t);
   if (bongda()) { drawFlags(ctx, t); drawTV(ctx, match, n); }
   const staffOut = staff.y > STAFF_DOOR.y - 30;
@@ -477,7 +481,7 @@ function render(t: number) {
   else if (dk < 0.1) { ctx.fillStyle = 'rgba(255,200,120,.06)'; ctx.fillRect(0, 0, W, H); }
   if (dk > 0) { ctx.fillStyle = `rgba(12,14,30,${dk})`; ctx.fillRect(0, 0, W, H); }
   drawNightLights(ctx, dk, t);
-  if (dk > 0.15) drawGlowHouse(ctx, t, dk, glowIn > 0, true); // the neon stays bright at night
+  if (dk > 0.15) { drawGlowHouse(ctx, t, dk, glowIn > 0, true); const w = watching(); if (w) drawMarquee(ctx, t, w.by, w.playing); } // the neon stays bright at night
   if (rain.length) {
     ctx.strokeStyle = 'rgba(210,225,240,.55)'; ctx.lineWidth = 1.2; ctx.beginPath();
     rain.forEach((r) => { ctx.moveTo(r.x, r.y); ctx.lineTo(r.x + 3, r.y - 14); }); ctx.stroke();
@@ -626,6 +630,7 @@ function tap(e: PointerEvent) {
   if (p.x > NEWS.x - 18 && p.x < NEWS.x + 44 && p.y > NEWS.y - 60 && p.y < NEWS.y + 8) { newsWave = now(); sayOn(newsman, pick(['Báo đây báo đây, tin mới nóng hổi!', 'Mua tờ báo đọc chơi con!', 'Báo sáng nay có tin hay lắm nè!'])); setTimeout(openNews, 500); return; }
   if (Math.abs(p.x - ALTAR.x) < 30 && p.y > ALTAR.y - 70 && p.y < ALTAR.y + 10) { goDo('xam', ALTAR.x + 34, ALTAR.y + 22); return; }
   if (Math.abs(p.x - TELLER.x + 10) < 45 && p.y > TELLER.y - 80 && p.y < TELLER.y + 10) { goDo('bai', TELLER.x - 52, TELLER.y + 26); return; }
+  if (watching() && p.x > MARQUEE.x0 && p.x < MARQUEE.x1 && p.y > MARQUEE.y0 && p.y < MARQUEE.y1) { openWatch(); return; }
   const GLOW = glowBox();
   if (p.x > GLOW.x0 && p.x < GLOW.x1 && p.y > GLOW.sign[1] - 4 && p.y < GLOW.y + 4 && !glowIn) { sayOn(me, pick(['Đi glow up cái nè!', 'Đổi vibe xíu cho slay!', 'Vô tiệm makeover cái đã!'])); goDo('glow', GLOW.x, GLOW.y + 10); return; }
   if (lion && Math.abs(p.x - lion.x) < 70 && p.y > LION_Y - 90 && p.y < LION_Y + 10) {
@@ -714,6 +719,7 @@ $('chatf').addEventListener('submit', (e) => {
 });
 
 // ---------- emoji reactions
+initWatch({ online: () => net.online, send: (op, id, pos) => net.yt(op, id, pos), myName: () => me.n, react: (k) => { if (!me.n) return; me.emo = k as EmoteKind; me.emoAt = now(); net.emo(k as EmoteKind); } }, (line) => sayOn(staff, line));
 const emojiBar = $('emojis');
 for (const k of EMOJIS) {
   const b = document.createElement('button');
@@ -853,6 +859,7 @@ function radialItems(sub = false): RItem[] {
     { k: 'g:covua', label: 'Cờ vua', off: mates < 2 && net.online },
     { k: 'g:veve', label: 'Vẽ đoán chữ', off: mates < 2 && net.online },
     { k: 'g:loto', label: 'Lô tô' },
+    { k: 'g:dacau', label: 'Đá cầu' },
     { k: 'g:tienlen', label: 'Tiến lên (chỉ tính hạng)', off: mates < 2 && net.online },
     { k: 'back', label: '‹ Quay lại' },
   ];
@@ -988,14 +995,62 @@ function showQue(q: (typeof QUE)[number]) {
 function pickDeck() {
   const box = $('cards'); box.textContent = ''; box.classList.remove('numwrap');
   $('baititle').textContent = 'Chọn bộ bài';
-  for (const [k, label] of [['tay', 'Bài Tây'], ['tarot', 'Tarot'], ['so', 'Thần số học']] as const) {
+  for (const [k, label] of [['tay', 'Bài Tây'], ['tarot', 'Tarot'], ['so', 'Thần số học'], ['love', 'Tình duyên']] as const) {
     const d = document.createElement('button'); d.type = 'button'; d.className = 'deck ' + k;
     for (let i = 0; i < 5; i++) d.appendChild(document.createElement('i'));
     const b = document.createElement('b'); b.textContent = label; d.appendChild(b);
-    d.onclick = () => { d.classList.add('chosen'); setTimeout(() => (k === 'tay' ? dealCards() : k === 'tarot' ? dealTarot() : numForm()), 450); };
+    d.onclick = () => { d.classList.add('chosen'); setTimeout(() => (k === 'tay' ? dealCards() : k === 'tarot' ? dealTarot() : k === 'love' ? loveForm() : numForm()), 450); };
     box.appendChild(d);
   }
   replay('baiov');
+}
+// ---------- bói tình duyên: two people → a heart with a %, then one card per aspect
+function loveForm() {
+  const box = $('cards'); box.textContent = ''; box.classList.add('numwrap');
+  $('baititle').textContent = 'Bói tình duyên';
+  const f = document.createElement('form'); f.className = 'numform loveform';
+  const person = (who: string, keyN: string, keyD: string) => {
+    const fs = document.createElement('fieldset'); const lg = document.createElement('legend'); lg.textContent = who;
+    const nm = document.createElement('input'); nm.placeholder = 'Tên'; nm.maxLength = 40; nm.required = true; nm.value = store.get(keyN) ?? '';
+    const dt = document.createElement('input'); dt.type = 'date'; dt.required = true; dt.value = store.get(keyD) ?? ''; dt.max = new Date().toISOString().slice(0, 10); dt.min = '1900-01-01'; dt.setAttribute('aria-label', `Ngày sinh ${who}`);
+    fs.append(lg, nm, dt); return { fs, nm, dt };
+  };
+  const a = person('Bạn', 'vh_num_n', 'vh_num_d'), b = person('Người ấy', 'vh_love_n', 'vh_love_d');
+  const heart = document.createElement('div'); heart.className = 'lovemid'; heart.textContent = '💞';
+  const go = document.createElement('button'); go.className = 'btn pri'; go.type = 'submit'; go.textContent = 'Cô coi giùm tụi con';
+  const note = document.createElement('p'); note.className = 'small'; note.textContent = 'Tên và ngày sinh chỉ dùng trên máy bạn, không gửi đi đâu, cả quán chỉ thấy con số %. Xem cho vui thôi nha!';
+  f.append(a.fs, heart, b.fs, go, note);
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    const da = new Date(`${a.dt.value}T12:00:00`), db = new Date(`${b.dt.value}T12:00:00`);
+    if (!a.nm.value.trim() || !b.nm.value.trim() || isNaN(da.getTime()) || isNaN(db.getTime())) return;
+    store.set('vh_num_n', a.nm.value.trim()); store.set('vh_num_d', a.dt.value); store.set('vh_love_n', b.nm.value.trim()); store.set('vh_love_d', b.dt.value);
+    loveShow(a.nm.value.trim(), b.nm.value.trim(), love({ name: a.nm.value.trim(), d: da }, { name: b.nm.value.trim(), d: db }));
+  };
+  box.appendChild(f);
+  replay('baiov');
+}
+function loveShow(na: string, nb: string, r: LoveResult) {
+  const box = $('cards'); box.textContent = '';
+  const top = document.createElement('div'); top.className = 'lovetop';
+  const names = document.createElement('p'); names.className = 'lovenames'; names.textContent = `${na} 💗 ${nb}`;
+  const h = document.createElement('div'); h.className = 'loveheart';
+  const pct = document.createElement('b'); pct.textContent = '0%'; h.appendChild(pct);
+  const band = document.createElement('small'); band.className = 'loveband'; band.textContent = r.band;
+  top.append(names, h, band); box.appendChild(top);
+  const t0 = performance.now();
+  const tick = (ms: number) => { const k = Math.min(1, (ms - t0) / 1600); pct.textContent = `${Math.round(r.score * (1 - (1 - k) ** 3))}%`; if (k < 1) requestAnimationFrame(tick); else { h.classList.add('done'); burst(teller.x, teller.y - 70, 24); } };
+  requestAnimationFrame(tick);
+  r.aspects.forEach((x, i) => {
+    const c = document.createElement('div'); c.className = 'numcard lovecard' + (x.pts >= 8 ? ' good' : x.pts < 0 ? ' bad' : ''); c.style.animationDelay = `${1.7 + i * 0.35}s`;
+    const lbl = document.createElement('small'); lbl.textContent = x.title;
+    const vs = document.createElement('b'); vs.textContent = `${x.a}  ·  ${x.b}`;
+    const p = document.createElement('p'); p.textContent = x.verdict;
+    c.append(lbl, vs, p); box.appendChild(c);
+  });
+  const adv = document.createElement('p'); adv.className = 'loveadv'; adv.style.animationDelay = `${1.7 + r.aspects.length * 0.35}s`; adv.textContent = `Cô dặn: ${r.advice}`;
+  box.appendChild(adv);
+  setTimeout(() => { const line = `Bói tình duyên ra ${r.score}% nè! (${r.band.toLowerCase()})`; sayOn(me, line); net.say(line); sayOn(teller, r.score >= 78 ? 'Duyên trời định rồi đó con!' : 'Tình là do mình vun nghen con!'); }, 2000);
 }
 // ---------- thần số học: name + birthday → six numbers, revealed one by one
 function numForm() {

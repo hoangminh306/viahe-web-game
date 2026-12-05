@@ -17,6 +17,8 @@ import { tienlenView } from './views/tienlen';
 import { covuaView } from './views/covua';
 import { veveView } from './views/veve';
 import { lotoView } from './views/loto';
+import { dacauView } from './views/dacau';
+import type { DaCau } from '../../../shared/games/dacau.ts';
 import { peekWord, WORDS as VV_WORDS, type VeVe } from '../../../shared/games/veve.ts';
 import { rowDone, type LoTo } from '../../../shared/games/loto.ts';
 import { chessBot, type CoVua } from '../../../shared/games/covua.ts';
@@ -25,8 +27,8 @@ import { oaqBot, type OAnQuan } from '../../../shared/games/oanquan.ts';
 import { xqBot, type CoTuong } from '../../../shared/games/cotuong.ts';
 import { tlBot, type TienLen } from '../../../shared/games/tienlen.ts';
 
-const VIEWS: Record<GameKind, (root: HTMLElement, ctx: ViewCtx) => View> = { baucua: baucuaView, caro: caroView, noitu: noituView, hockey: hockeyView, dovui: dovuiView, oanquan: oanquanView, cotuong: cotuongView, tienlen: tienlenView, covua: covuaView, veve: veveView, loto: lotoView };
-export const GAME_TITLE: Record<GameKind, string> = { baucua: 'Bầu cua', caro: 'Cờ caro', noitu: 'Nối từ', hockey: 'Air hockey', dovui: 'Đố vui Việt Nam', oanquan: 'Ô ăn quan', cotuong: 'Cờ tướng', tienlen: 'Tiến lên', covua: 'Cờ vua', veve: 'Vẽ đoán chữ', loto: 'Lô tô' };
+const VIEWS: Record<GameKind, (root: HTMLElement, ctx: ViewCtx) => View> = { baucua: baucuaView, caro: caroView, noitu: noituView, hockey: hockeyView, dovui: dovuiView, oanquan: oanquanView, cotuong: cotuongView, tienlen: tienlenView, covua: covuaView, veve: veveView, loto: lotoView, dacau: dacauView };
+export const GAME_TITLE: Record<GameKind, string> = { baucua: 'Bầu cua', caro: 'Cờ caro', noitu: 'Nối từ', hockey: 'Air hockey', dovui: 'Đố vui Việt Nam', oanquan: 'Ô ăn quan', cotuong: 'Cờ tướng', tienlen: 'Tiến lên', covua: 'Cờ vua', veve: 'Vẽ đoán chữ', loto: 'Lô tô', dacau: 'Đá cầu' };
 
 export class GameOverlay {
   private ov = document.getElementById('gameov')!;
@@ -96,7 +98,12 @@ export class LocalGame {
   }
   // what I may see (hidden hands stay hidden offline too)
   private emit() { const e = ENGINES[this.s.kind]; this.onState(e.view ? e.view(this.s, 'me') : this.s); }
-  act(id: string, a: unknown) { ENGINES[this.s.kind].act(this.s, id, a, Date.now()); this.emit(); }
+  act(id: string, a: unknown) {
+    ENGINES[this.s.kind].act(this.s, id, a, Date.now());
+    // offline, only NPCs would be left after you quit: end the game instead of letting them play on
+    if ((a as { quit?: boolean } | null)?.quit && !this.s.over && !this.s.players.some((p) => !this.bots.includes(p))) { this.s.over = true; this.s.v++; }
+    this.emit();
+  }
   stop() { clearInterval(this.timer); }
 
   private step() {
@@ -155,6 +162,14 @@ export class LocalGame {
         // NPCs get it after a while (sooner when the picture has many strokes), with a few wrong tries first
         const t = (now - (g.until - 80000)) / 1000;
         if (this.ready(b, now, 6000, 14000)) this.act(b, { guess: t > 20 + Math.random() * 30 && g.strokes.length > 3 && Math.random() < 0.5 ? peekWord(g) : VV_WORDS[Math.floor(Math.random() * VV_WORDS.length)] });
+      } else if (s.kind === 'dacau') {
+        // NPCs kick close to the landing, and miss now and then (more often in a long rally)
+        const g = s as DaCau;
+        if (g.to === b && !g.dropAt && g.lives[b] > 0) {
+          const plan = this.botAt.get(b);
+          if (plan === undefined) this.botAt.set(b, Math.random() < 0.12 + g.rally * 0.01 ? g.land + 400 : g.land - 200 + Math.random() * 320);
+          else if (now >= plan) { this.botAt.delete(b); if (now - g.land < 300) this.act(b, { kick: true }); }
+        } else this.botAt.delete(b);
       } else if (s.kind === 'loto') {
         const g = s as LoTo;
         const row = g.cards[b]?.findIndex((r) => rowDone(r, g.called)) ?? -1;

@@ -1,6 +1,6 @@
 // A table game is a plain state object plus rules that mutate it. The server runs it for real rooms;
 // the client runs the same rules offline (preview) with NPC players.
-export type GameKind = 'baucua' | 'caro' | 'noitu' | 'hockey' | 'dovui' | 'oanquan' | 'cotuong' | 'tienlen' | 'covua' | 'veve' | 'loto';
+export type GameKind = 'baucua' | 'caro' | 'noitu' | 'hockey' | 'dovui' | 'oanquan' | 'cotuong' | 'tienlen' | 'covua' | 'veve' | 'loto' | 'dacau';
 
 export interface BaseState {
   kind: GameKind;

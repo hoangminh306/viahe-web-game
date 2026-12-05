@@ -57,13 +57,14 @@ export let playing = false;
 
 export function initRadio(s: Speaker) {
   speaker = s;
-  audio.volume = Number(localStorage.getItem('vh_vol') ?? 0.6);
+  audio.volume = Math.min(1, Math.max(0, Number(localStorage.getItem('vh_vol') ?? 0.8)));
+  ($('npvol') as HTMLInputElement).value = String(audio.volume);
   audio.addEventListener('playing', () => { playing = true; bar(); });
   audio.addEventListener('pause', () => { playing = false; bar(); });
   audio.addEventListener('error', () => { playing = false; bar('Đài này đang không phát được, chọn đài khác nha'); });
   // music: whoever queued the list moves the room to the next song
   audio.addEventListener('ended', () => { if (mine && queue.length) playTrack((qi + 1) % queue.length); });
-  $('npvol').addEventListener('input', (e) => { audio.volume = Number((e.target as HTMLInputElement).value); localStorage.setItem('vh_vol', String(audio.volume)); });
+  $('npvol').addEventListener('input', (e) => { audio.volume = Number((e.target as HTMLInputElement).value); if (audio.volume > 0 && muted) { muted = false; audio.muted = false; bar(); } localStorage.setItem('vh_vol', String(audio.volume)); });
   $('npmute').addEventListener('click', () => { muted = !muted; audio.muted = muted; bar(); });
   $('npoff').addEventListener('click', () => { mine = false; queue = []; if (speaker.online()) speaker.send('', '', ''); else onRadio({ by: speaker.myName(), url: '', title: '', credit: '' }); });
   $('npopen').addEventListener('click', () => openRadio());
@@ -112,9 +113,9 @@ function bar(note = '') {
 // Retry play on the next tap if the browser blocked autoplay.
 document.addEventListener('pointerdown', () => { if (now && audio.paused && !muted) audio.play().catch(() => {}); }, { capture: true });
 
-export function openRadio() {
+export function openRadio(first = 'vnmusic') {
   const body = open('Đài radio của quán', 'Chọn một đài hay một bài: cả quán cùng nghe. Ai cũng tắt tiếng riêng được.');
-  tabs(body, [['vnmusic', 'Nhạc Việt'], ['vn', 'Đài Việt Nam'], ['lofi', 'Lofi'], ['jazz', 'Jazz'], ['music', 'Nhạc không bản quyền']], (k, list) => {
+  tabs(body, [['vnmusic', 'Nhạc Việt'], ['vn', 'Đài Việt Nam'], ['sport', '⚽ Tường thuật bóng đá'], ['lofi', 'Lofi'], ['jazz', 'Jazz'], ['music', 'Nhạc không bản quyền']], (k, list) => {
     loading(list);
     if (k === 'music') return void musicTab(list);
     api<Station[]>(`/api/radio?set=${k}`).then((ss) => {
@@ -126,9 +127,10 @@ export function openRadio() {
         row.onclick = () => pick(s.url, s.name, 'radio-browser.info', s.hls);
         list.appendChild(row);
       }
+      if (k === 'sport') list.prepend(el('p', 'icredit', 'Các đài phát tường thuật trực tiếp khi có trận: VOV thường tường thuật các trận của đội tuyển Việt Nam, các đài thể thao nước ngoài tường thuật giải của họ. Ngoài giờ đá thì đài phát chương trình thường.'));
       list.appendChild(el('p', 'icredit', k === 'vnmusic' ? 'Các đài phát nhạc tiếng Việt (trong và ngoài nước) từ radio-browser.info, nhà đài lo bản quyền bài hát. Quán không tự phát file nhạc Việt có bản quyền.' : 'Danh sách đài từ radio-browser.info. Đài phát trực tiếp từ nhà đài.'));
     }, (e) => failed(list, e));
-  });
+  }, first);
 }
 async function musicTab(list: HTMLElement) {
   list.textContent = '';
@@ -212,6 +214,8 @@ export const vnName = (n: string) => vi(n); // shown in chalk on the board
 export function primeFootball() { api<{ matches: Match[]; upcoming?: Match[] }>('/api/football?l=vn').then((r) => { nextVN = r.upcoming?.[0] ?? null; }, () => {}); }
 export function openFootball() {
   const body = open('Lịch bóng đá', 'Giờ Việt Nam theo máy bạn. Dữ liệu từ ESPN, cập nhật mỗi 5 phút.');
+  const live = el('button', 'btn pri fbradio', '📻 Nghe tường thuật trực tiếp'); live.type = 'button'; live.onclick = () => openRadio('sport');
+  body.appendChild(live);
   tabs(body, [['vn', 'Đội tuyển VN'], ['epl', 'Ngoại hạng Anh'], ['ucl', 'Cúp C1'], ['laliga', 'La Liga']], (k, list) => {
     loading(list);
     api<{ title: string; matches: Match[]; upcoming?: Match[]; recent?: Match[] }>(`/api/football?l=${k}`).then(({ matches, upcoming, recent }) => {

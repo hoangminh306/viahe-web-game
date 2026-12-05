@@ -77,7 +77,8 @@ export type ClientMsg =
   | { t: 'voice'; audio: string; text: string; ms: number }
   | { t: 'radio'; url: string; title: string; credit?: string } // url '' turns the café speaker off
   | { t: 'game_start'; kind: GameKind }
-  | { t: 'game_act'; a: unknown };
+  | { t: 'game_act'; a: unknown }
+  | { t: 'yt'; op: 'load' | 'play' | 'pause' | 'seek' | 'stop'; id?: string; pos?: number; title?: string }; // watch a YouTube video together
 
 export type RpsPick = 'keo' | 'bua' | 'bao';
 
@@ -108,6 +109,7 @@ export type ServerMsg =
   | { t: 'voice'; id: string; audio: string; text: string; ms: number }
   | { t: 'radio'; by: string; url: string; title: string; credit: string }
   | { t: 'game'; table: number; state: BaseState | null; now: number }
+  | { t: 'yt'; v: YtState | null; now: number; by?: string; op?: string }
   | { t: 'error'; code: 'full' | 'bad_room' | 'bad_name' | 'rate' | 'seat_taken' | 'rps_alone' | 'rps_busy' | 'rps_not_seated' | 'photo_busy' | 'photo_not_seated' | 'game_busy' | 'game_need_more' | 'game_not_seated' | 'voice_bad' | 'banned' | 'knock_gone' | 'knock_wait' | 'knock_here' | 'book_taken' }
   | { t: 'voice_ok'; n: number }
   | { t: 'rtc'; from: string; data: unknown }
@@ -120,6 +122,9 @@ export type ServerMsg =
   | { t: 'treat'; from: string; to: string; dr: number }
   | { t: 'tables'; merges: [number, number][] }
   | { t: 'room_info'; pub: { id: string; on: boolean; name: string; city: string } | null };
+// the room's shared screen: video id, where it was (pos, seconds) at server time `at`, playing or paused
+export interface YtState { id: string; title: string; by: string; pos: number; playing: boolean; at: number }
+export const YT_ID_RE = /^[A-Za-z0-9_-]{11}$/;
 export interface Note { id: string; n: string; text: string; color: string; at: number; by: string } // by = browser token, to let the writer remove it
 export interface Booking { id: string; table: number; at: number; n: string; note: string; by: string }
 export interface CatState { hunger: number; love: number; energy: number; fav: string; favN: number; fedAt: number }
