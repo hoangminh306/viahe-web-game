@@ -12,11 +12,15 @@ export function kindFromCode(code: number): WeatherKind {
 }
 
 export async function fetchWeather(p: Place): Promise<RoomWeather> {
-  const url = `https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&current=temperature_2m,weather_code&timezone=auto`;
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&current=temperature_2m,weather_code,precipitation,cloud_cover&timezone=auto`;
   const res = await fetch(url);
   if (!res.ok) throw new Error(`open-meteo ${res.status}`);
   const data = await res.json();
-  const code = Number(data.current.weather_code);
+  let code = Number(data.current.weather_code);
+  const mm = Number(data.current.precipitation ?? 0), cloud = Number(data.current.cloud_cover ?? 50);
+  // The forecast model often says "drizzle / light rain" over the tropics while nothing is falling.
+  // Only show rain when rain is actually measured right now; otherwise go by the cloud cover.
+  if (kindFromCode(code) === 'rain' && mm < 0.1) code = cloud < 25 ? 1 : cloud < 70 ? 2 : 3;
   return { kind: kindFromCode(code), tempC: Math.round(Number(data.current.temperature_2m)), city: p.name, code };
 }
 

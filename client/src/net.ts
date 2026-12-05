@@ -23,7 +23,7 @@ export interface NetHandlers {
   knock(kid: string, n: string): void;
   knockRes(ok: boolean, room: string | undefined, name: string): void;
   kicked(): void;
-  roomInfo(pub: { on: boolean; name: string; city: string } | null): void;
+  roomInfo(pub: { id: string; on: boolean; name: string; city: string } | null): void;
   game(table: number, state: BaseState | null, serverNow: number): void;
 }
 

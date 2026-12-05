@@ -104,3 +104,52 @@ export function drawTarot(n = 3) {
   for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; }
   return d.slice(0, n).map((t) => ({ t, rev: Math.random() < 0.3 }));
 }
+
+// ---------- Thần số học (Pythagorean numerology), for fun. Master numbers 11, 22, 33 are kept.
+const strip = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toUpperCase().replace(/[^A-Z ]/g, '');
+const letterVal = (ch: string) => ((ch.charCodeAt(0) - 65) % 9) + 1; // A=1 … I=9, J=1 …
+const VOWELS = new Set(['A', 'E', 'I', 'O', 'U', 'Y']);
+export function reduce(n: number): number {
+  while (n > 9 && n !== 11 && n !== 22 && n !== 33) n = String(n).split('').reduce((a, d) => a + Number(d), 0);
+  return n;
+}
+export interface Numbers { life: number; expr: number; soul: number; pers: number; day: number; year: number }
+export function numerology(name: string, d: Date, now = new Date()): Numbers {
+  const letters = strip(name).replace(/ /g, '').split('');
+  const sum = (arr: string[]) => arr.reduce((a, c) => a + letterVal(c), 0);
+  const digits = (n: number) => String(n).split('').reduce((a, x) => a + Number(x), 0);
+  // life path: reduce day, month and year separately, then together (the common way)
+  const life = reduce(reduce(digits(d.getDate())) + reduce(digits(d.getMonth() + 1)) + reduce(digits(d.getFullYear())));
+  return {
+    life,
+    expr: reduce(sum(letters)),
+    soul: reduce(sum(letters.filter((c) => VOWELS.has(c)))),
+    pers: reduce(sum(letters.filter((c) => !VOWELS.has(c)))),
+    day: reduce(d.getDate()),
+    year: reduce(reduce(digits(d.getDate())) + reduce(digits(d.getMonth() + 1)) + reduce(digits(now.getFullYear()))),
+  };
+}
+export const NUM_LABEL: Record<keyof Numbers, string> = {
+  life: 'Số chủ đạo (đường đời)', expr: 'Số sứ mệnh', soul: 'Số linh hồn', pers: 'Số nhân cách', day: 'Số ngày sinh', year: 'Năm cá nhân',
+};
+// short, original, light-hearted readings
+export const NUM_MEAN: Record<number, string> = {
+  1: 'Người mở đường: tự lập, quyết đoán, thích làm điều đầu tiên. Nhớ lắng nghe người khác nữa nha.',
+  2: 'Người kết nối: tinh tế, giỏi hòa giải, sống tình cảm. Đừng quên lo cho mình.',
+  3: 'Người truyền cảm hứng: vui vẻ, sáng tạo, nói chuyện có duyên. Tập trung một việc sẽ tỏa sáng hơn.',
+  4: 'Người xây nền: chăm chỉ, chắc chắn, đáng tin. Thỉnh thoảng thả lỏng một chút cho đời nhẹ.',
+  5: 'Người tự do: ham khám phá, thích đổi mới, đi đâu cũng có chuyện kể. Giữ nhịp để không bị cuốn đi.',
+  6: 'Người chăm sóc: ấm áp, có trách nhiệm, coi trọng gia đình bạn bè. Thương người cũng nhớ thương mình.',
+  7: 'Người tìm hiểu: sâu sắc, thích suy ngẫm, có trực giác tốt. Mở lòng thêm sẽ có thêm tri kỷ.',
+  8: 'Người làm chủ: tham vọng, giỏi tổ chức, hợp chuyện tiền bạc kinh doanh. Cân bằng công việc với niềm vui.',
+  9: 'Người bao dung: nhân hậu, nghĩ cho số đông, giàu lòng trắc ẩn. Biết buông chuyện cũ để bước tiếp.',
+  11: 'Số bậc thầy 11: trực giác mạnh, giàu cảm hứng, hay soi đường cho người khác. Giữ tâm bình an là chìa khóa.',
+  22: 'Số bậc thầy 22: biến ước mơ lớn thành việc thật, tầm nhìn xa và bền bỉ. Đi từng bước một là tới.',
+  33: 'Số bậc thầy 33: người thầy của yêu thương, chữa lành bằng sự tận tâm. Nhớ nghỉ ngơi đủ.',
+};
+export const YEAR_MEAN: Record<number, string> = {
+  1: 'Năm khởi đầu: gieo hạt cho việc mới.', 2: 'Năm kiên nhẫn: hợp tác, chờ hạt nảy mầm.', 3: 'Năm vui vẻ: giao lưu, thể hiện bản thân.',
+  4: 'Năm xây dựng: làm việc chăm, đặt nền móng.', 5: 'Năm thay đổi: đi đây đó, thử điều mới.', 6: 'Năm gia đình: lo cho tổ ấm và người thân.',
+  7: 'Năm chiêm nghiệm: học hỏi, nhìn lại mình.', 8: 'Năm gặt hái: sự nghiệp và tài chính lên tiếng.', 9: 'Năm khép lại: dọn dẹp, chuẩn bị chu kỳ mới.',
+  11: 'Năm trực giác: lắng nghe tiếng nói bên trong.', 22: 'Năm làm lớn: hiện thực hóa kế hoạch dài hơi.', 33: 'Năm yêu thương: cho đi và nhận lại.',
+};

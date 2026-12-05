@@ -67,6 +67,7 @@ export function initRadio(s: Speaker) {
   $('npmute').addEventListener('click', () => { muted = !muted; audio.muted = muted; bar(); });
   $('npoff').addEventListener('click', () => { mine = false; queue = []; if (speaker.online()) speaker.send('', '', ''); else onRadio({ by: speaker.myName(), url: '', title: '', credit: '' }); });
   $('npopen').addEventListener('click', () => openRadio());
+  $('npplay').addEventListener('click', () => { muted = false; audio.muted = false; void audio.play().then(() => bar(), () => bar('Trình duyệt chưa cho phát, thử bấm lại nha')); });
 }
 async function attach(url: string, isHls: boolean) {
   hls?.destroy(); hls = null;
@@ -85,7 +86,7 @@ export function onRadio(m: { by: string; url: string; title: string; credit: str
   }
   if (m.by !== speaker.myName()) mine = false;
   now = m;
-  void attach(m.url, false).then(() => audio.play().catch(() => bar('Chạm vào màn hình một cái để nghe')));
+  void attach(m.url, false).then(() => audio.play().catch(() => bar(`${m.by} mở nhạc cho cả quán, bấm ▶ để nghe cùng`)));
   bar();
 }
 function pick(url: string, title: string, credit: string, isHls = false) {
@@ -104,6 +105,9 @@ function bar(note = '') {
   $('npsub').textContent = note || `${now.by} mở${now.credit ? ` · ${now.credit}` : ''}${muted ? ' · đang tắt tiếng ở máy bạn' : ''}`;
   $('npmute').textContent = muted ? '🔈' : '🔊';
   b.classList.toggle('live', playing && !muted);
+  // the browser blocked autoplay (someone else picked the station): one big button to join in
+  ($('npplay') as HTMLElement).hidden = playing || muted;
+  b.classList.toggle('ask', !playing && !muted);
 }
 // Retry play on the next tap if the browser blocked autoplay.
 document.addEventListener('pointerdown', () => { if (now && audio.paused && !muted) audio.play().catch(() => {}); }, { capture: true });
@@ -154,7 +158,7 @@ async function musicTab(list: HTMLElement) {
 }
 
 // ---------- chú bán báo
-interface Paper { id: string; name: string; color: string; items: { title: string; link: string; at: number }[] }
+interface Paper { id: string; name: string; color: string; items: { title: string; link: string; at: number; img?: string }[] }
 export function openNews() {
   const body = open('Báo hôm nay', 'Chú lựa sẵn tin mới nhất, bấm vào tin để đọc trên trang báo.');
   const list = el('div', 'ilist'); body.appendChild(list); loading(list);
@@ -166,7 +170,10 @@ export function openNews() {
       heads.textContent = '';
       for (const it of p.items) {
         const a = el('a', 'irow news') as HTMLAnchorElement; a.href = it.link; a.target = '_blank'; a.rel = 'noopener';
-        a.append(el('b', '', it.title), el('small', '', it.at ? ago(it.at) : p.name));
+        let th: HTMLElement;
+        if (it.img) { const im = el('img', 'thumb') as HTMLImageElement; im.alt = ''; im.loading = 'lazy'; im.referrerPolicy = 'no-referrer'; im.src = it.img; im.onerror = () => { im.replaceWith(Object.assign(el('span', 'thumb none', '📰'))); }; th = im; }
+        else th = el('span', 'thumb none', '📰');
+        a.append(th, el('b', '', it.title), el('small', '', it.at ? ago(it.at) : p.name));
         heads.appendChild(a);
       }
     };
@@ -196,7 +203,7 @@ const vi = (n: string) => VI[n] ?? n;
 function crest(url: string | undefined, name: string) {
   const box = el('span', 'crest');
   const fallback = () => { box.textContent = name.replace(/[^A-Za-zÀ-ỹ ]/g, '').split(' ').filter(Boolean).map((w) => w[0]).join('').slice(0, 3).toUpperCase(); };
-  if (url) { const im = el('img') as HTMLImageElement; im.alt = ''; im.loading = 'lazy'; im.referrerPolicy = 'no-referrer'; im.src = url; im.onerror = () => { im.remove(); fallback(); }; box.appendChild(im); } else fallback();
+  if (url) { box.classList.add('img'); const im = el('img') as HTMLImageElement; im.alt = ''; im.loading = 'lazy'; im.referrerPolicy = 'no-referrer'; im.src = url; im.onerror = () => { im.remove(); box.classList.remove('img'); fallback(); }; box.appendChild(im); } else fallback();
   return box;
 }
 export let nextVN: Match | null = null;

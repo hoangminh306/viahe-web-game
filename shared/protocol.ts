@@ -101,13 +101,13 @@ export type ServerMsg =
   | { t: 'voice'; id: string; audio: string; text: string; ms: number }
   | { t: 'radio'; by: string; url: string; title: string; credit: string }
   | { t: 'game'; table: number; state: BaseState | null; now: number }
-  | { t: 'error'; code: 'full' | 'bad_room' | 'bad_name' | 'rate' | 'seat_taken' | 'rps_alone' | 'rps_busy' | 'rps_not_seated' | 'photo_busy' | 'photo_not_seated' | 'game_busy' | 'game_need_more' | 'game_not_seated' | 'voice_bad' | 'banned' | 'knock_gone' | 'knock_wait' }
+  | { t: 'error'; code: 'full' | 'bad_room' | 'bad_name' | 'rate' | 'seat_taken' | 'rps_alone' | 'rps_busy' | 'rps_not_seated' | 'photo_busy' | 'photo_not_seated' | 'game_busy' | 'game_need_more' | 'game_not_seated' | 'voice_bad' | 'banned' | 'knock_gone' | 'knock_wait' | 'knock_here' }
   | { t: 'voice_ok'; n: number }
   | { t: 'rtc'; from: string; data: unknown }
   | { t: 'knock'; kid: string; n: string } // to the host
   | { t: 'knock_res'; ok: boolean; room?: string; name: string } // to the visitor
   | { t: 'kicked' }
-  | { t: 'room_info'; pub: { on: boolean; name: string; city: string } | null };
+  | { t: 'room_info'; pub: { id: string; on: boolean; name: string; city: string } | null };
 export interface PublicRoom { id: string; name: string; city: string; lat: number; lon: number; n: number } // how many others the clip went to
 
 export interface PhotoPart { id: string; n: string; c: string; seat: number | null; dr: number | null; img: string | null }

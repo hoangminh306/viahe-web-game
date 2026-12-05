@@ -154,7 +154,7 @@ function handle(c: Client, msg: ClientMsg) {
       send(c.ws, { t: 'welcome', id: s.id, room: code, host: room.host === c });
       if (room.photos.length) send(c.ws, { t: 'photos', list: room.photos });
       if (room.radio) send(c.ws, { t: 'radio', ...room.radio });
-      send(c.ws, { t: 'room_info', pub: room.pub ? { on: room.pub.on, name: room.pub.name, city: room.pub.city } : null });
+      send(c.ws, { t: 'room_info', pub: room.pub ? { id: room.pub.id, on: room.pub.on, name: room.pub.name, city: room.pub.city } : null });
       return;
     }
     case 'room_pub': {
@@ -169,7 +169,7 @@ function handle(c: Client, msg: ClientMsg) {
         // only roughly where: about 10 km, never a street address
         lat: Math.round(lat * 10) / 10, lon: Math.round(lon * 10) / 10,
       };
-      broadcast(room, { t: 'room_info', pub: { on: room.pub.on, name: room.pub.name, city: room.pub.city } });
+      broadcast(room, { t: 'room_info', pub: { id: room.pub.id, on: room.pub.on, name: room.pub.name, city: room.pub.city } });
       return;
     }
     case 'knock': {
@@ -178,6 +178,7 @@ function handle(c: Client, msg: ClientMsg) {
       c.lastKnock = t;
       const room = [...rooms.values()].find((r) => r.pub?.on && r.pub.id === msg.id);
       if (!room || !room.host) return send(c.ws, { t: 'error', code: 'knock_gone' });
+      if (room === c.room) return send(c.ws, { t: 'error', code: 'knock_here' }); // already sitting in that café
       if (c.tok && (room.bans.get(c.tok) ?? 0) > t) return send(c.ws, { t: 'error', code: 'banned' });
       room.knocks.set(c.state.id, c);
       send(room.host.ws, { t: 'knock', kid: c.state.id, n: cleanText(String(s.n || 'Một người lạ')).slice(0, 16) });

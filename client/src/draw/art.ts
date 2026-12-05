@@ -57,28 +57,30 @@ export async function loadArt() {
 export const hasArt = (name: string) => imgs.has(name);
 
 // Draws the sprite if it was supplied; returns false so the caller can fall back to its code drawing.
-// Walk cycle for a still sprite: the body bobs with each step, the legs (a box in the sprite, as fractions)
-// swing back and forth by shearing that strip, and the rest of the sprite stays put. Returns false without art.
+// Walk cycle for a still sprite. The whole sprite is drawn in one piece except the seller's legs (a box in the
+// sprite, as fractions), which are drawn again on top, left half and right half sheared opposite ways so they
+// scissor like a stride. One draw for the body means no seams; the whole thing bobs a little with each step.
 export function artWalk(ctx: Ctx, name: string, x: number, y: number, t: number, legs: { x0: number; x1: number; y0: number }, speed = 9): boolean {
   const im = imgs.get(name); if (!im) return false;
   const s = SPRITES[name], ph = t * speed;
-  const bob = Math.abs(Math.sin(ph)) * 1.6;
-  const sw = Math.sin(ph) * 0.32; // leg shear
-  const left = x - s.w / 2, top = y - s.h;
-  const ly = legs.y0 * s.h, lsy = legs.y0 * im.height;
-  // 1) everything above the legs, plus the parts beside the legs (cart, baskets) below that line
-  ctx.drawImage(im, 0, 0, im.width, lsy, left, top - bob, s.w, ly);
-  if (legs.x0 > 0) ctx.drawImage(im, 0, lsy, legs.x0 * im.width, im.height - lsy, left, top + ly, legs.x0 * s.w, s.h - ly);
-  if (legs.x1 < 1) ctx.drawImage(im, legs.x1 * im.width, lsy, (1 - legs.x1) * im.width, im.height - lsy, left + legs.x1 * s.w, top + ly, (1 - legs.x1) * s.w, s.h - ly);
-  // 2) the legs: left half and right half sheared opposite ways around the hips, so they scissor like a stride
-  const lx = left + legs.x0 * s.w, lw = (legs.x1 - legs.x0) * s.w, lh = s.h - ly;
-  const sx = legs.x0 * im.width, sW = (legs.x1 - legs.x0) * im.width, sH = im.height - lsy;
+  const bob = Math.abs(Math.sin(ph)) * 1.2;
+  const sw = Math.sin(ph) * 0.3;
+  const left = x - s.w / 2, top = y - s.h - bob;
+  const lx = left + legs.x0 * s.w, lw = (legs.x1 - legs.x0) * s.w, ly = top + legs.y0 * s.h, lh = s.h * (1 - legs.y0);
+  // 1) everything but the legs box
+  ctx.save();
+  ctx.beginPath(); ctx.rect(left - 2, top - 2, s.w + 4, s.h + 4); ctx.rect(lx, ly, lw, lh + 4);
+  ctx.clip('evenodd');
+  ctx.drawImage(im, left, top, s.w, s.h);
+  ctx.restore();
+  // 2) the legs, sheared around the hips
+  const sx = legs.x0 * im.width, sW = (legs.x1 - legs.x0) * im.width, sy = legs.y0 * im.height, sH = im.height - sy;
   for (const half of [0, 1]) {
     ctx.save();
-    ctx.beginPath(); ctx.rect(lx + half * lw / 2 - (half ? 0 : 8), top + ly - bob, lw / 2 + 8, lh + bob + 2); ctx.clip();
-    ctx.translate(lx + lw / 2, top + ly - bob);
+    ctx.beginPath(); ctx.rect(half ? lx + lw / 2 : lx - 10, ly, lw / 2 + 10, lh + 4); ctx.clip();
+    ctx.translate(lx + lw / 2, ly);
     ctx.transform(1, 0, half ? -sw : sw, 1, 0, 0);
-    ctx.drawImage(im, sx, lsy, sW, sH, -lw / 2, 0, lw, lh + bob);
+    ctx.drawImage(im, sx, sy, sW, sH, -lw / 2, 0, lw, lh);
     ctx.restore();
   }
   return true;

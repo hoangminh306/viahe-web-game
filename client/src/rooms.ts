@@ -14,7 +14,7 @@ export interface RoomsHost {
   say: (line: string) => void;
 }
 let h: RoomsHost;
-let pub: { on: boolean; name: string; city: string } | null = null;
+let pub: { id: string; on: boolean; name: string; city: string } | null = null;
 // a random id kept in this browser, so a kick sticks for a while
 export function token() {
   try { let t = localStorage.getItem('vh_tok'); if (!t) { t = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('vh_tok', t); } return t; } catch { return ''; }
@@ -45,11 +45,19 @@ let L: typeof import('leaflet') | null = null;
 async function openMap() {
   const ov = $('mapov'); ov.classList.add('on');
   renderPub();
-  if (!h.online() || !h.apiBase()) { $('mapbox').textContent = 'Cần máy chủ để xem các quán khác.'; return; }
+  if (!h.online() || !h.apiBase()) { $('mapbox').replaceChildren(el('div', 'mapmsg', 'Cần máy chủ để xem các quán khác.')); return; }
   if (!L) { L = (await import('leaflet')).default; await import('leaflet/dist/leaflet.css'); }
   if (!map) {
+    $('mapbox').textContent = '';
     map = L.map('mapbox', { zoomControl: true, attributionControl: true }).setView([16.0, 106.5], 5);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 12, attribution: '&copy; OpenStreetMap' }).addTo(map);
+    const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 12, attribution: '&copy; OpenStreetMap' }).addTo(map);
+    // if OpenStreetMap's tiles are refused, switch to CARTO's (same OSM data)
+    let errs = 0;
+    osm.on('tileerror', () => {
+      if (++errs !== 4 || !map || !L) return;
+      map.removeLayer(osm);
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png', { maxZoom: 12, subdomains: 'abcd', attribution: '&copy; OpenStreetMap &copy; CARTO' }).addTo(map);
+    });
     layer = L.layerGroup().addTo(map);
   }
   setTimeout(() => map?.invalidateSize(), 60);
@@ -70,9 +78,12 @@ async function loadMarkers() {
     const m = L.marker([r.lat + Math.sin(a) * d, r.lon + Math.cos(a) * d], { icon }).addTo(layer);
     const pop = el('div', 'roompop');
     pop.append(el('b', '', r.name), el('small', '', `${r.city} · ${r.n} người đang ngồi`));
-    const k2 = el('button', 'btn pri', 'Xin vào'); k2.type = 'button';
-    k2.onclick = () => { h.knock(r.id); k2.disabled = true; k2.textContent = 'Đã gõ cửa…'; };
-    pop.appendChild(k2);
+    if (pub && r.id === pub.id) pop.appendChild(el('small', 'here', 'Bạn đang ngồi ở quán này'));
+    else {
+      const k2 = el('button', 'btn pri', 'Xin vào'); k2.type = 'button';
+      k2.onclick = () => { h.knock(r.id); k2.disabled = true; k2.textContent = 'Đã gõ cửa…'; };
+      pop.appendChild(k2);
+    }
     m.bindPopup(pop);
   }
 }

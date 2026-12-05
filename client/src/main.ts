@@ -10,7 +10,7 @@ import { drawVendor, VENDORS, type VendorDef } from './draw/vendors';
 import { Net } from './net';
 import { fetchWeather, locate, simulated, darkness, type Place } from './weather';
 import { isTet, countdownText, drawTetBack, drawTetFront, newLion, updateLion, drawLion, lionDancing, LION_Y, type DecorMode, type Lion } from './tet';
-import { QUE, drawQue, renderQueCard, drawCards, meaning, SUITS, RANKS, POSITIONS, drawTarot, TAROT_POS } from './games/fortune';
+import { QUE, drawQue, renderQueCard, drawCards, meaning, SUITS, RANKS, POSITIONS, drawTarot, TAROT_POS, numerology, NUM_LABEL, NUM_MEAN, YEAR_MEAN, type Numbers } from './games/fortune';
 import { RpsPanel, resolveLocal, randomPick, PICK_MS } from './games/rps';
 import { drawHandBadge } from './draw/hands';
 import { ALTAR, TELLER, RADIO, NEWS, BOARD, drawAltar, drawTeller, drawShake, burst, drawBits, drawRadio, drawNewsStand, drawBoard } from './draw/spots';
@@ -207,6 +207,7 @@ const net = new Net(serverUrl, {
     if (code === 'voice_bad') { miclbl.textContent = 'Giữ để nói'; sayOn(staff, 'Máy chủ không nhận được đoạn ghi âm đó, nói lại ngắn hơn chút nha!'); }
     if (code === 'banned') sayOn(staff, 'Phòng đó vừa mời bạn ra, chờ 10 phút rồi quay lại nha.');
     if (code === 'knock_gone') sayOn(staff, 'Quán đó đóng cửa mất rồi!');
+    if (code === 'knock_here') sayOn(staff, 'Bạn đang ngồi trong quán này rồi mà!');
     if (code === 'knock_wait') sayOn(staff, 'Đã gõ cửa, chờ chủ quán trả lời nha…');
     if (code === 'photo_busy') sayOn(staff, 'Đợi xíu rồi chụp tấm nữa nha!');
     if (code === 'photo_not_seated') sayOn(staff, 'Ngồi vào bàn rồi chụp cho đẹp nha!');
@@ -497,7 +498,7 @@ function chips() {
   const d = new Date(), w = weather();
   $('clock').textContent = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   const sky = skyLabel(override !== 'auto' ? { ...w, code: undefined } : w, darkness() > 0.3);
-  $('wx').textContent = `${w.city} · ${sky} · ${w.tempC}°C`;
+  $('wx').textContent = `${w.city} · ${sky} · ${w.tempC}°C${override !== 'auto' ? ' (thử)' : !isHost && roomW ? ' · theo chủ phòng' : ''}`;
   const tc = $('tetc'), cd = countdownText();
   tc.hidden = !cd || !isTet(decor) && !cd.startsWith('Còn');
   tc.textContent = cd;
@@ -921,19 +922,52 @@ function showQue(q: (typeof QUE)[number]) {
 
 // ---------- bói bài: pick a deck (two fanned decks on the table), the teller deals three and turns them one by one
 function pickDeck() {
-  const box = $('cards'); box.textContent = '';
+  const box = $('cards'); box.textContent = ''; box.classList.remove('numwrap');
   $('baititle').textContent = 'Chọn bộ bài';
-  for (const [k, label] of [['tay', 'Bài Tây'], ['tarot', 'Tarot']] as const) {
+  for (const [k, label] of [['tay', 'Bài Tây'], ['tarot', 'Tarot'], ['so', 'Thần số học']] as const) {
     const d = document.createElement('button'); d.type = 'button'; d.className = 'deck ' + k;
     for (let i = 0; i < 5; i++) d.appendChild(document.createElement('i'));
     const b = document.createElement('b'); b.textContent = label; d.appendChild(b);
-    d.onclick = () => { d.classList.add('chosen'); setTimeout(() => (k === 'tay' ? dealCards() : dealTarot()), 450); };
+    d.onclick = () => { d.classList.add('chosen'); setTimeout(() => (k === 'tay' ? dealCards() : k === 'tarot' ? dealTarot() : numForm()), 450); };
     box.appendChild(d);
   }
   replay('baiov');
 }
-function dealTarot() {
+// ---------- thần số học: name + birthday → six numbers, revealed one by one
+function numForm() {
+  const box = $('cards'); box.textContent = ''; box.classList.add('numwrap');
+  $('baititle').textContent = 'Thần số học';
+  const f = document.createElement('form'); f.className = 'numform';
+  const nm = document.createElement('input'); nm.placeholder = 'Họ và tên đầy đủ (theo giấy khai sinh)'; nm.maxLength = 60; nm.required = true;
+  nm.value = store.get('vh_num_n') ?? '';
+  const dt = document.createElement('input'); dt.type = 'date'; dt.required = true; dt.value = store.get('vh_num_d') ?? '';
+  dt.max = new Date().toISOString().slice(0, 10); dt.min = '1900-01-01'; dt.setAttribute('aria-label', 'Ngày sinh');
+  const go = document.createElement('button'); go.className = 'btn pri'; go.type = 'submit'; go.textContent = 'Cô xem giùm con';
+  const note = document.createElement('p'); note.className = 'small'; note.textContent = 'Tên và ngày sinh chỉ dùng trên máy bạn, không gửi đi đâu. Xem cho vui thôi nha!';
+  f.append(nm, dt, go, note);
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    const d = new Date(`${dt.value}T12:00:00`);
+    if (!nm.value.trim() || isNaN(d.getTime())) return;
+    store.set('vh_num_n', nm.value.trim()); store.set('vh_num_d', dt.value);
+    numShow(numerology(nm.value, d));
+  };
+  box.appendChild(f);
+  replay('baiov');
+}
+function numShow(n: Numbers) {
   const box = $('cards'); box.textContent = '';
+  (Object.keys(NUM_LABEL) as (keyof Numbers)[]).forEach((k, i) => {
+    const c = document.createElement('div'); c.className = 'numcard'; c.style.animationDelay = `${i * 0.35}s`;
+    const big = document.createElement('b'); big.textContent = String(n[k]);
+    const lbl = document.createElement('small'); lbl.textContent = NUM_LABEL[k];
+    const p = document.createElement('p'); p.textContent = k === 'year' ? YEAR_MEAN[n[k]] : NUM_MEAN[n[k]];
+    c.append(big, lbl, p); box.appendChild(c);
+  });
+  setTimeout(() => { const line = `Số chủ đạo của mình là ${n.life} nè!`; sayOn(me, line); net.say(line); sayOn(teller, 'Thần số học xem cho vui thôi nghen con!'); }, 2400);
+}
+function dealTarot() {
+  const box = $('cards'); box.textContent = ''; box.classList.remove('numwrap');
   $('baititle').textContent = 'Tarot 3 lá';
   const cards = drawTarot(3);
   cards.forEach(({ t, rev }, i) => {
@@ -957,7 +991,7 @@ function dealTarot() {
   }, 4400);
 }
 function dealCards() {
-  const box = $('cards'); box.textContent = '';
+  const box = $('cards'); box.textContent = ''; box.classList.remove('numwrap');
   $('baititle').textContent = 'Bài Tây 3 lá';
   const cards = drawCards(3);
   cards.forEach((c, i) => {
@@ -1165,7 +1199,7 @@ primeFootball(); setInterval(primeFootball, 30 * 60 * 1000);
 
 // test hook: #dev in the URL lets automated checks start a table game without clicking the canvas menu
 if (location.hash.includes('dev')) (window as unknown as { vh: unknown }).vh = {
-  startGame, pickDeck, view, openLottery, vendorOn: () => !!vendor && vendor.x > 120 && vendor.x < 800,
+  startGame, pickDeck, view, openLottery, openNews, openFootball, vendorOn: () => !!vendor && vendor.x > 120 && vendor.x < 800,
   sit(id?: number) { // a given seat, or the first seat at a table with an NPC that nobody else is using
     const used = new Set(bots.flatMap((b) => [b.seat, b.goSeat]));
     const s = id !== undefined ? SEATS[id] : SEATS.find((x) => !used.has(x.id) && bots.some((b) => b.seat !== null && SEATS[b.seat].t === x.t)) ?? SEATS.find((x) => !used.has(x.id))!;

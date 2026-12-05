@@ -33,11 +33,15 @@ const unxml = (s: string) => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').repl
   .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
   .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).trim();
 export function parseRss(xml: string) {
-  const items: { title: string; link: string; at: number }[] = [];
+  const items: { title: string; link: string; at: number; img: string }[] = [];
   for (const m of xml.matchAll(/<item\b[\s\S]*?<\/item>/g)) {
     const tag = (t: string) => { const x = m[0].match(new RegExp(`<${t}\\b[^>]*>([\\s\\S]*?)</${t}>`)); return x ? unxml(x[1]) : ''; };
     const title = tag('title'), link = tag('link'), at = Date.parse(tag('pubDate')) || 0;
-    if (title && /^https:\/\//.test(link)) items.push({ title: title.slice(0, 200), link, at });
+    // a thumbnail: <enclosure url>, <media:content url> or the first <img> in the description
+    const raw = m[0].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"');
+    const im = raw.match(/<enclosure[^>]+url="(https:[^"]+)"/) ?? raw.match(/<media:(?:content|thumbnail)[^>]+url="(https:[^"]+)"/) ?? raw.match(/<img[^>]+src="(https:[^"]+)"/);
+    const img = im ? im[1].replace(/&amp;/g, '&') : '';
+    if (title && /^https:\/\//.test(link)) items.push({ title: title.slice(0, 200), link, at, img });
     if (items.length >= 15) break;
   }
   return items;
@@ -139,9 +143,13 @@ async function football(which: string) {
       return { title: 'Đội tuyển Việt Nam', upcoming, recent, matches: [...upcoming, ...recent] };
     }
     const L = LEAGUES[which]; if (!L) throw new Error('unknown league');
-    const from = new Date(Date.now() - 2 * 86400_000), to = new Date(Date.now() + 8 * 86400_000);
-    const j = await get(`https://site.api.espn.com/apis/site/v2/sports/soccer/${L.code}/scoreboard?dates=${ymd(from)}-${ymd(to)}&limit=100`) as { events?: EEvent[] };
-    return { title: L.name, matches: (j.events ?? []).map((e) => toMatch(e, L.name)).sort((a, b) => a.at - b.at).slice(0, 30) };
+    // ESPN's soccer scoreboard answers one day at a time (a date range is refused), so ask for each day
+    const days = Array.from({ length: 11 }, (_, i) => ymd(new Date(Date.now() + (i - 2) * 86400_000)));
+    const res = await Promise.allSettled(days.map((d) => get(`https://site.api.espn.com/apis/site/v2/sports/soccer/${L.code}/scoreboard?dates=${d}`) as Promise<{ events?: EEvent[] }>));
+    const events = res.flatMap((r) => (r.status === 'fulfilled' ? r.value.events ?? [] : []));
+    if (!events.length && res.every((r) => r.status === 'rejected')) throw new Error('espn down');
+    const uniq = new Map(events.map((e) => [`${e.date}${e.name}`, e]));
+    return { title: L.name, matches: [...uniq.values()].map((e) => toMatch(e, L.name)).sort((a, b) => a.at - b.at).slice(0, 40) };
   });
 }
 
