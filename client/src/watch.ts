@@ -1,6 +1,6 @@
 // "Hàng ghế xem chung": one YouTube screen per room. Anyone pastes a link; play, pause and jumps are
 // shared through the server (position + server time), so everyone watches the same moment.
-import type { YtState } from '../../shared/protocol';
+import type { YtState, YtReq } from '../../shared/protocol';
 import { EMOJI, isEmoji } from './draw/emoji';
 
 interface YTPlayer {
@@ -11,7 +11,7 @@ interface YTPlayer {
 }
 declare global { interface Window { YT?: { Player: new (el: HTMLElement, o: unknown) => YTPlayer }; onYouTubeIframeAPIReady?: () => void } }
 
-export interface WatchNet { online(): boolean; send(op: 'load' | 'play' | 'pause' | 'seek' | 'stop', id?: string, pos?: number): void; myName(): string; react(k: string): void }
+export interface WatchNet { online(): boolean; send(op: 'load' | 'play' | 'pause' | 'seek' | 'stop' | 'ended', id?: string, pos?: number): void; queue(op: 'add' | 'vote' | 'remove', id: string): void; myId(): string; isHost(): boolean; myName(): string; react(k: string): void }
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
 let net: WatchNet;
@@ -76,6 +76,7 @@ async function ensurePlayer() {
 function onState(code: number) {
   if (!st || !player) return;
   if (code === 1) { const t = player.getVideoData?.().title; if (t) $('ytnow').textContent = `▶ ${t} · ${st.by} mở`; $('ytask').hidden = true; }
+  if (code === 0) { send('ended', undefined, st.id); return; } // finished: next request
   if (Date.now() - applying < 1500) return;
   const pos = player.getCurrentTime();
   if (code === 1 && !st.playing) send('play', pos);
@@ -97,10 +98,11 @@ function apply() {
   if (st.playing) setTimeout(() => { if (player && st?.playing && player.getPlayerState() !== 1 && audible()) $('ytask').hidden = false; }, 1800);
 }
 let userMuted = false;
-function send(op: 'load' | 'play' | 'pause' | 'seek' | 'stop', pos?: number, id?: string) {
+function send(op: 'load' | 'play' | 'pause' | 'seek' | 'stop' | 'ended', pos?: number, id?: string) {
   if (net.online()) { net.send(op, id, pos); return; }
   // offline: be our own server
   const now = Date.now();
+  if (op === 'ended') { if (st && id === st.id) localNext(); return; }
   const at = st ? target() : 0;
   if (op === 'load' && id) st = { id, title: '', by: net.myName(), pos: 0, playing: true, at: now };
   else if (op === 'stop') st = null;
@@ -127,6 +129,39 @@ function bar() {
   $('ytminititle').textContent = st ? `📺 ${st.by} mở` : '📺 Xem chung';
 }
 export const watching = () => st;
+// ---------- song requests
+let queue: YtReq[] = [];
+export function onQueue(list: YtReq[]) { queue = list; renderQueue(); }
+function renderQueue() {
+  const ol = $('ytq'); ol.textContent = '';
+  if (!queue.length) { const li = document.createElement('li'); li.className = 'ytqempty'; li.textContent = 'Chưa có bài nào trong hàng chờ.'; ol.appendChild(li); return; }
+  const sorted = [...queue].sort((a, b) => b.votes.length - a.votes.length || a.at - b.at);
+  for (const q of sorted) {
+    const li = document.createElement('li');
+    const t = document.createElement('div'); t.className = 'ytqt';
+    const b = document.createElement('b'); b.textContent = q.title || `Video ${q.id}`; const sm = document.createElement('small'); sm.textContent = `${q.by} yêu cầu`;
+    t.append(b, sm);
+    const heart = document.createElement('button'); heart.type = 'button'; heart.className = 'ytqv' + (q.votes.includes(net.myId()) ? ' on' : ''); heart.textContent = `❤ ${q.votes.length}`; heart.onclick = () => queueOp('vote', q.id);
+    li.append(t, heart);
+    if (q.byId === net.myId() || net.isHost()) { const x = document.createElement('button'); x.type = 'button'; x.className = 'ytqx'; x.textContent = '✕'; x.setAttribute('aria-label', 'Bỏ bài này'); x.onclick = () => queueOp('remove', q.id); li.appendChild(x); }
+    ol.appendChild(li);
+  }
+}
+function queueOp(op: 'add' | 'vote' | 'remove', id: string) {
+  if (net.online()) { net.queue(op, id); return; }
+  const me = net.myId(), it = queue.find((x) => x.id === id);
+  if (op === 'add') { if (it || st?.id === id) return; queue.push({ id, title: '', by: net.myName(), byId: me, votes: [me], at: Date.now() }); if (!st) { localNext(); return; } }
+  else if (it && op === 'vote') it.votes = it.votes.includes(me) ? it.votes.filter((v) => v !== me) : [...it.votes, me];
+  else if (it && op === 'remove') queue = queue.filter((x) => x !== it);
+  renderQueue();
+}
+function localNext() {
+  const next = [...queue].sort((a, b) => b.votes.length - a.votes.length || a.at - b.at)[0];
+  const now = Date.now();
+  if (next) queue = queue.filter((x) => x !== next);
+  st = next ? { id: next.id, title: next.title, by: next.by, pos: 0, playing: true, at: now } : null;
+  onYt(st, now, next?.by, next ? 'load' : 'stop'); renderQueue();
+}
 export function openWatch() {
   $('watchov').classList.add('on');
   bar(); place();
@@ -148,6 +183,15 @@ export function initWatch(n: WatchNet, news: (line: string) => void) {
     inp.setCustomValidity(''); inp.value = '';
     void ensurePlayer().then(() => send('load', 0, id), failed);
   });
+  $<HTMLFormElement>('ytqf').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const inp = $<HTMLInputElement>('ytqurl'), id = ytId(inp.value);
+    if (!id) { inp.setCustomValidity('Link YouTube chưa đúng, thử dán lại nha'); inp.reportValidity(); return; }
+    inp.setCustomValidity(''); inp.value = '';
+    void ensurePlayer().then(() => queueOp('add', id), failed);
+  });
+  $('ytqurl').addEventListener('input', () => $<HTMLInputElement>('ytqurl').setCustomValidity(''));
+  renderQueue();
   $('watchurl').addEventListener('input', () => $<HTMLInputElement>('watchurl').setCustomValidity(''));
   $('ytstop').addEventListener('click', () => send('stop'));
   $('ytask').addEventListener('click', () => { $('ytask').hidden = true; if (player) { player.unMute(); player.seekTo(target(), true); player.playVideo(); } });

@@ -1,38 +1,38 @@
-// "Trưa nay ăn gì?": a food box you open like a game crate — a reel of dishes races past and slows down
+// "Trưa nay ăn gì?": a food reel spun like a game crate — a reel of dishes races past and slows down
 // on one (rarer dishes show up less). Everyone in the room watches the same reel (same seed). Plus a quick
 // room poll ("Bình chọn nhanh") for when the box can't settle it.
 import type { Poll } from '../../shared/protocol';
 import { bell } from './games/sound';
 
 type Tier = 0 | 1 | 2 | 3; // bình dân, ngon, đặc sản, huyền thoại
-interface Dish { n: string; e: string; tier: Tier; meal: string; kind: 'nuoc' | 'kho' | 'com' | 'vat' }
+interface Dish { n: string; w?: string; e: string; tier: Tier; meal: string; kind: 'nuoc' | 'kho' | 'com' | 'vat' }
 // meal: s sáng, t trưa, c chiều/tối (any combination)
 export const DISHES: Dish[] = [
-  { n: 'Phở bò', e: '🍜', tier: 1, meal: 'stc', kind: 'nuoc' }, { n: 'Bún bò Huế', e: '🍜', tier: 1, meal: 'stc', kind: 'nuoc' },
-  { n: 'Hủ tiếu Nam Vang', e: '🍜', tier: 1, meal: 'stc', kind: 'nuoc' }, { n: 'Bánh canh cua', e: '🦀', tier: 2, meal: 'tc', kind: 'nuoc' },
-  { n: 'Bún riêu', e: '🍅', tier: 0, meal: 'st', kind: 'nuoc' }, { n: 'Bún mắm', e: '🐟', tier: 2, meal: 'tc', kind: 'nuoc' },
-  { n: 'Mì Quảng', e: '🍜', tier: 1, meal: 'st', kind: 'nuoc' }, { n: 'Cao lầu', e: '🍜', tier: 2, meal: 'tc', kind: 'kho' },
-  { n: 'Bún chả', e: '🥢', tier: 1, meal: 't', kind: 'kho' }, { n: 'Bún thịt nướng', e: '🥗', tier: 0, meal: 'tc', kind: 'kho' },
-  { n: 'Bún đậu mắm tôm', e: '🧈', tier: 1, meal: 'tc', kind: 'kho' }, { n: 'Bún mọc', e: '🍥', tier: 0, meal: 'st', kind: 'nuoc' },
-  { n: 'Cơm tấm sườn bì chả', e: '🍚', tier: 0, meal: 'stc', kind: 'com' }, { n: 'Cơm gà xối mỡ', e: '🍗', tier: 0, meal: 'tc', kind: 'com' },
-  { n: 'Cơm chiên dương châu', e: '🍳', tier: 0, meal: 'tc', kind: 'com' }, { n: 'Cơm văn phòng', e: '🍱', tier: 0, meal: 't', kind: 'com' },
-  { n: 'Cơm niêu cá kho tộ', e: '🐟', tier: 2, meal: 'tc', kind: 'com' }, { n: 'Cơm gà Hội An', e: '🐔', tier: 2, meal: 'tc', kind: 'com' },
-  { n: 'Bánh mì thịt', e: '🥖', tier: 0, meal: 'stc', kind: 'kho' }, { n: 'Bánh mì chảo', e: '🍳', tier: 0, meal: 's', kind: 'kho' },
-  { n: 'Xôi mặn', e: '🍙', tier: 0, meal: 's', kind: 'kho' }, { n: 'Bánh cuốn', e: '🥟', tier: 1, meal: 's', kind: 'kho' },
-  { n: 'Cháo lòng', e: '🥣', tier: 0, meal: 'sc', kind: 'nuoc' }, { n: 'Bánh xèo', e: '🥞', tier: 1, meal: 'tc', kind: 'kho' },
-  { n: 'Bánh khọt', e: '🥞', tier: 1, meal: 'tc', kind: 'vat' }, { n: 'Gỏi cuốn', e: '🌯', tier: 0, meal: 'tc', kind: 'vat' },
-  { n: 'Bò lá lốt', e: '🌿', tier: 1, meal: 'c', kind: 'kho' }, { n: 'Lẩu thái', e: '🍲', tier: 2, meal: 'c', kind: 'nuoc' },
-  { n: 'Lẩu mắm', e: '🍲', tier: 2, meal: 'c', kind: 'nuoc' }, { n: 'Lẩu dê', e: '🍲', tier: 2, meal: 'c', kind: 'nuoc' },
-  { n: 'Ốc len xào dừa', e: '🐚', tier: 1, meal: 'c', kind: 'vat' }, { n: 'Hải sản nướng', e: '🦐', tier: 3, meal: 'c', kind: 'kho' },
-  { n: 'Bò bít tết vỉa hè', e: '🥩', tier: 1, meal: 'c', kind: 'kho' }, { n: 'Gà nướng mật ong', e: '🍗', tier: 1, meal: 'c', kind: 'kho' },
-  { n: 'Vịt quay', e: '🦆', tier: 2, meal: 'tc', kind: 'kho' }, { n: 'Bánh tráng trộn', e: '🥡', tier: 0, meal: 'c', kind: 'vat' },
-  { n: 'Bánh tráng nướng', e: '🍕', tier: 0, meal: 'c', kind: 'vat' }, { n: 'Bột chiên', e: '🍳', tier: 0, meal: 'c', kind: 'vat' },
-  { n: 'Phá lấu', e: '🍢', tier: 1, meal: 'c', kind: 'vat' }, { n: 'Chè thập cẩm', e: '🍧', tier: 0, meal: 'tc', kind: 'vat' },
-  { n: 'Bún cá Châu Đốc', e: '🐟', tier: 2, meal: 'st', kind: 'nuoc' }, { n: 'Hủ tiếu Mỹ Tho', e: '🍜', tier: 2, meal: 'st', kind: 'nuoc' },
-  { n: 'Bún chả cá Đà Nẵng', e: '🐟', tier: 2, meal: 'st', kind: 'nuoc' }, { n: 'Bánh đa cua Hải Phòng', e: '🦀', tier: 2, meal: 'st', kind: 'nuoc' },
-  { n: 'Phở cuốn', e: '🌯', tier: 2, meal: 'tc', kind: 'vat' }, { n: 'Cá kho làng Vũ Đại', e: '🐟', tier: 3, meal: 'tc', kind: 'com' },
-  { n: 'Lẩu cá kèo', e: '🍲', tier: 3, meal: 'c', kind: 'nuoc' }, { n: 'Cua rang me', e: '🦀', tier: 3, meal: 'c', kind: 'kho' },
-  { n: 'Mì cay 7 cấp độ', e: '🌶️', tier: 1, meal: 'tc', kind: 'nuoc' }, { n: 'Cơm chay', e: '🥦', tier: 0, meal: 'stc', kind: 'com' },
+  { n: 'Phở bò', w: 'Phở', e: '🍜', tier: 1, meal: 'stc', kind: 'nuoc' }, { n: 'Bún bò Huế', w: 'Bún bò Huế', e: '🍜', tier: 1, meal: 'stc', kind: 'nuoc' },
+  { n: 'Hủ tiếu Nam Vang', w: 'Hủ tiếu', e: '🍜', tier: 1, meal: 'stc', kind: 'nuoc' }, { n: 'Bánh canh cua', w: 'Bánh canh', e: '🦀', tier: 2, meal: 'tc', kind: 'nuoc' },
+  { n: 'Bún riêu', w: 'Bún riêu', e: '🍅', tier: 0, meal: 'st', kind: 'nuoc' }, { n: 'Bún mắm', w: 'Bún mắm', e: '🐟', tier: 2, meal: 'tc', kind: 'nuoc' },
+  { n: 'Mì Quảng', w: 'Mì Quảng', e: '🍜', tier: 1, meal: 'st', kind: 'nuoc' }, { n: 'Cao lầu', w: 'Cao lầu', e: '🍜', tier: 2, meal: 'tc', kind: 'kho' },
+  { n: 'Bún chả', w: 'Bún chả', e: '🥢', tier: 1, meal: 't', kind: 'kho' }, { n: 'Bún thịt nướng', w: 'Bún thịt nướng', e: '🥗', tier: 0, meal: 'tc', kind: 'kho' },
+  { n: 'Bún đậu mắm tôm', w: 'Bún đậu mắm tôm', e: '🧈', tier: 1, meal: 'tc', kind: 'kho' }, { n: 'Bún mọc', w: 'Bún mọc', e: '🍥', tier: 0, meal: 'st', kind: 'nuoc' },
+  { n: 'Cơm tấm sườn bì chả', w: 'Cơm tấm', e: '🍚', tier: 0, meal: 'stc', kind: 'com' }, { n: 'Cơm gà xối mỡ', w: 'Cơm gà', e: '🍗', tier: 0, meal: 'tc', kind: 'com' },
+  { n: 'Cơm chiên dương châu', w: 'Cơm chiên Dương Châu', e: '🍳', tier: 0, meal: 'tc', kind: 'com' }, { n: 'Cơm văn phòng', e: '🍱', tier: 0, meal: 't', kind: 'com' },
+  { n: 'Cơm niêu cá kho tộ', w: 'Cá kho tộ', e: '🐟', tier: 2, meal: 'tc', kind: 'com' }, { n: 'Cơm gà Hội An', w: 'Cơm gà Hội An', e: '🐔', tier: 2, meal: 'tc', kind: 'com' },
+  { n: 'Bánh mì thịt', w: 'Bánh mì Việt Nam', e: '🥖', tier: 0, meal: 'stc', kind: 'kho' }, { n: 'Bánh mì chảo', e: '🍳', tier: 0, meal: 's', kind: 'kho' },
+  { n: 'Xôi mặn', w: 'Xôi', e: '🍙', tier: 0, meal: 's', kind: 'kho' }, { n: 'Bánh cuốn', w: 'Bánh cuốn', e: '🥢', tier: 1, meal: 's', kind: 'kho' },
+  { n: 'Cháo lòng', w: 'Cháo lòng', e: '🥣', tier: 0, meal: 'sc', kind: 'nuoc' }, { n: 'Bánh xèo', w: 'Bánh xèo', e: '🌮', tier: 1, meal: 'tc', kind: 'kho' },
+  { n: 'Bánh khọt', w: 'Bánh khọt', e: '🍘', tier: 1, meal: 'tc', kind: 'vat' }, { n: 'Gỏi cuốn', w: 'Gỏi cuốn', e: '🌯', tier: 0, meal: 'tc', kind: 'vat' },
+  { n: 'Bò lá lốt', w: 'Bò lá lốt', e: '🌿', tier: 1, meal: 'c', kind: 'kho' }, { n: 'Lẩu thái', w: 'Lẩu Thái', e: '🍲', tier: 2, meal: 'c', kind: 'nuoc' },
+  { n: 'Lẩu mắm', w: 'Lẩu mắm', e: '🍲', tier: 2, meal: 'c', kind: 'nuoc' }, { n: 'Lẩu dê', w: 'Lẩu dê', e: '🍲', tier: 2, meal: 'c', kind: 'nuoc' },
+  { n: 'Ốc len xào dừa', w: 'Ốc len', e: '🐚', tier: 1, meal: 'c', kind: 'vat' }, { n: 'Hải sản nướng', w: 'Hải sản', e: '🦐', tier: 3, meal: 'c', kind: 'kho' },
+  { n: 'Bò bít tết vỉa hè', w: 'Bít tết', e: '🥩', tier: 1, meal: 'c', kind: 'kho' }, { n: 'Gà nướng mật ong', e: '🍗', tier: 1, meal: 'c', kind: 'kho' },
+  { n: 'Vịt quay', w: 'Vịt quay', e: '🦆', tier: 2, meal: 'tc', kind: 'kho' }, { n: 'Bánh tráng trộn', w: 'Bánh tráng trộn', e: '🥡', tier: 0, meal: 'c', kind: 'vat' },
+  { n: 'Bánh tráng nướng', w: 'Bánh tráng nướng', e: '🫓', tier: 0, meal: 'c', kind: 'vat' }, { n: 'Bột chiên', w: 'Bột chiên', e: '🍳', tier: 0, meal: 'c', kind: 'vat' },
+  { n: 'Phá lấu', w: 'Phá lấu', e: '🍢', tier: 1, meal: 'c', kind: 'vat' }, { n: 'Chè thập cẩm', w: 'Chè', e: '🍧', tier: 0, meal: 'tc', kind: 'vat' },
+  { n: 'Bún cá Châu Đốc', w: 'Bún cá', e: '🐟', tier: 2, meal: 'st', kind: 'nuoc' }, { n: 'Hủ tiếu Mỹ Tho', w: 'Hủ tiếu Mỹ Tho', e: '🍜', tier: 2, meal: 'st', kind: 'nuoc' },
+  { n: 'Bún chả cá Đà Nẵng', w: 'Bún chả cá', e: '🐟', tier: 2, meal: 'st', kind: 'nuoc' }, { n: 'Bánh đa cua Hải Phòng', w: 'Bánh đa cua', e: '🦀', tier: 2, meal: 'st', kind: 'nuoc' },
+  { n: 'Phở cuốn', w: 'Phở cuốn', e: '🌯', tier: 2, meal: 'tc', kind: 'vat' }, { n: 'Cá kho làng Vũ Đại', w: 'Cá kho làng Vũ Đại', e: '🐟', tier: 3, meal: 'tc', kind: 'com' },
+  { n: 'Lẩu cá kèo', w: 'Cá kèo', e: '🍲', tier: 3, meal: 'c', kind: 'nuoc' }, { n: 'Cua rang me', w: 'Cua rang me', e: '🦀', tier: 3, meal: 'c', kind: 'kho' },
+  { n: 'Mì cay 7 cấp độ', e: '🌶️', tier: 1, meal: 'tc', kind: 'nuoc' }, { n: 'Cơm chay', w: 'Ẩm thực chay', e: '🥦', tier: 0, meal: 'stc', kind: 'com' },
 ];
 const TIER = [{ name: 'Bình dân', c: '#4B8BD9' }, { name: 'Ngon', c: '#8B5CF6' }, { name: 'Đặc sản', c: '#E0457B' }, { name: 'Huyền thoại', c: '#E8B21F' }];
 const WEIGHT = [62, 25, 10, 3];
@@ -63,16 +63,46 @@ function pool() {
 function tick() { // the little clack of a card passing the marker
   try { const ac = (tick as unknown as { ac?: AudioContext }).ac ??= new AudioContext(); const o = ac.createOscillator(), g = ac.createGain(); o.type = 'square'; o.frequency.value = 1800; g.gain.setValueAtTime(0.04, ac.currentTime); g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + 0.03); o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.04); } catch { /* no audio */ }
 }
+// photos from Wikipedia (free licences), fetched once per visit in two batches; emoji when a page has none
+const IMG = new Map<string, string>();
+let imgLoad: Promise<void> | null = null;
+function loadImgs() {
+  imgLoad ??= (async () => {
+    try { const c = JSON.parse(sessionStorage.getItem('vh_food_img') ?? 'null') as [string, string][] | null; if (c?.length) { c.forEach(([k, v]) => IMG.set(k, v)); return; } } catch { /* no cache */ }
+    const titles = [...new Set(DISHES.flatMap((d) => (d.w ? [d.w] : [])))];
+    for (let k = 0; k < titles.length; k += 40) {
+      const part = titles.slice(k, k + 40);
+      const url = `https://vi.wikipedia.org/w/api.php?action=query&format=json&origin=*&redirects=1&prop=pageimages&piprop=thumbnail&pithumbsize=220&titles=${encodeURIComponent(part.join('|'))}`;
+      try {
+        const j = await (await fetch(url)).json() as { query?: { normalized?: { from: string; to: string }[]; redirects?: { from: string; to: string }[]; pages?: Record<string, { title: string; thumbnail?: { source: string } }> } };
+        const q = j.query ?? {}, back = new Map<string, string[]>();
+        for (const t of part) back.set(t, [t]);
+        const follow = (list?: { from: string; to: string }[]) => list?.forEach(({ from, to }) => { for (const names of back.values()) if (names.includes(from)) names.push(to); });
+        follow(q.normalized); follow(q.redirects);
+        for (const p of Object.values(q.pages ?? {})) if (p.thumbnail?.source) for (const [orig, names] of back) if (names.includes(p.title)) IMG.set(orig, p.thumbnail.source);
+      } catch { /* offline or blocked: emoji it is */ }
+    }
+    try { sessionStorage.setItem('vh_food_img', JSON.stringify([...IMG])); } catch { /* full */ }
+    document.querySelectorAll<HTMLElement>('.fcard[data-i]').forEach((c) => paint(c, Number(c.dataset.i)));
+  })();
+  return imgLoad;
+}
+function paint(c: HTMLElement, i: number) {
+  const d = DISHES[i], src = d.w ? IMG.get(d.w) : undefined, slot = c.querySelector('.fe') as HTMLElement;
+  if (!src || slot.tagName === 'IMG') return;
+  const im = document.createElement('img'); im.className = 'fe fimg'; im.alt = d.n; im.src = src; im.referrerPolicy = 'no-referrer'; im.loading = 'eager';
+  im.onerror = () => im.replaceWith(slot); slot.replaceWith(im);
+}
 function card(i: number) {
-  const d = DISHES[i], c = el('div', 'fcard'); c.style.setProperty('--tier', TIER[d.tier].c);
-  c.append(el('span', 'fe', d.e), el('b', '', d.n), el('small', '', TIER[d.tier].name)); return c;
+  const d = DISHES[i], c = el('div', 'fcard'); c.style.setProperty('--tier', TIER[d.tier].c); c.dataset.i = String(i);
+  c.append(el('span', 'fe', d.e), el('b', '', d.n), el('small', '', TIER[d.tier].name)); paint(c, i); return c;
 }
 // play the reel: the strip slides left and eases out with the winner under the marker
 export function playRoll(by: string, seed: number, p: number[]) {
   const box = $('freel'), strip = el('div', 'fstrip'), items = reel(seed, p);
   items.forEach((i) => strip.appendChild(card(i)));
   box.querySelector('.fstrip')?.remove(); box.appendChild(strip); $('fwin').textContent = ''; $('fwin').className = 'fwin';
-  $('fby').textContent = by === net.myName() ? 'Bạn đang mở hòm…' : `${by} đang mở hòm…`;
+  $('fby').textContent = by === net.myName() ? 'Đang quay…' : `${by} đang quay…`;
   rolling = true; ($('fopen') as HTMLButtonElement).disabled = true;
   requestAnimationFrame(() => {
     const cw = (strip.firstElementChild as HTMLElement).offsetWidth + 8, mid = box.clientWidth / 2;
@@ -91,13 +121,15 @@ export function playRoll(by: string, seed: number, p: number[]) {
         $('fwin').innerHTML = '';
         const map = el('a', 'btn', '🔎 Tìm quán gần đây') as HTMLAnchorElement; map.href = `https://www.google.com/maps/search/${encodeURIComponent(d.n + ' gần đây')}`; map.target = '_blank'; map.rel = 'noopener';
         const add = el('button', 'btn', '🗳️ Đưa vào bình chọn'); add.type = 'button'; add.onclick = () => { addOpt(d.n); showTab('poll'); };
-        const ban = el('button', 'btn', '🙅 Không thích món này'); ban.type = 'button'; ban.onclick = () => { banned.add(win); store.set('vh_food_ban', JSON.stringify([...banned])); renderBans(); ban.disabled = true; ban.textContent = 'Đã bỏ khỏi hòm'; };
+        const ban = el('button', 'btn', '🙅 Không thích món này'); ban.type = 'button'; ban.onclick = () => { banned.add(win); store.set('vh_food_ban', JSON.stringify([...banned])); renderBans(); ban.disabled = true; ban.textContent = 'Đã bỏ khỏi vòng quay'; };
         const row = el('div', 'row'); row.append(map, add, ban);
-        $('fwin').append(el('span', 'fe', d.e), el('b', '', d.n), el('small', '', `${TIER[d.tier].name}${d.tier === 3 ? ' · hiếm lắm đó!' : ''}`), row);
-        $('fby').textContent = by === net.myName() ? 'Hòm đã mở!' : `${by} mở ra:`;
+        const pic = el('div', 'fwpic'); pic.appendChild(el('span', 'fe', d.e)); const holder = el('div', 'fcard'); holder.dataset.i = String(win); holder.appendChild(pic.firstChild!); paint(holder, win); pic.appendChild(holder.firstChild!);
+        const info = el('div', 'fwinfo'); info.append(el('small', '', `${TIER[d.tier].name}${d.tier === 3 ? ' · hiếm lắm đó!' : ''}`), el('b', '', d.n), row);
+        $('fwin').append(pic, info);
+        $('fby').textContent = by === net.myName() ? 'Trúng món này nè!' : `${by} quay trúng:`;
         bell(0, d.tier >= 2 ? 1760 : 1320); if (d.tier === 3) { bell(0.15, 2093); bell(0.3, 2637); }
         rolling = false; ($('fopen') as HTMLButtonElement).disabled = false;
-        if (by === net.myName()) net.say(`Mở hòm "Trưa nay ăn gì": ra ${d.e} ${d.n}${d.tier === 3 ? ' (huyền thoại!)' : ''}!`);
+        if (by === net.myName()) net.say(`Quay "Ăn gì đây" trúng ${d.e} ${d.n}${d.tier === 3 ? ' (huyền thoại!)' : ''}!`);
       }
     };
     requestAnimationFrame(step);
@@ -109,7 +141,26 @@ export function onRoll(by: string, seed: number, p: number[]) {
 // ---------- poll
 let draftOpts: string[] = [];
 function addOpt(n: string) { if (draftOpts.length < 6 && !draftOpts.includes(n)) draftOpts.push(n); renderPoll(); }
-export function onPoll(p: Poll | null) { poll = p; renderPoll(); }
+export function onPoll(p: Poll | null) { poll = p; renderPoll(); renderPin(); }
+// the poll also sits on the street picture, so people who never open the dialog see it (and can vote there)
+let pinHide = 0;
+function renderPin() {
+  const pin = $('pollpin'); clearTimeout(pinHide);
+  if (!poll) { pin.hidden = true; return; }
+  const counts = poll.opts.map((_, i) => Object.values(poll!.votes).filter((v) => v === i).length), total = Math.max(1, Object.keys(poll.votes).length), top = Math.max(...counts);
+  const mine = poll.votes[net.myId()];
+  pin.hidden = false; pin.textContent = ''; pin.classList.toggle('closed', !poll.open);
+  const head = el('div', 'pphead'); head.append(el('b', '', `${poll.open ? '🗳️' : '✅'} ${poll.q}`));
+  const x = el('button', 'ppx', '–'); x.type = 'button'; x.title = 'Thu gọn'; x.onclick = () => pin.classList.toggle('min'); head.appendChild(x);
+  pin.appendChild(head);
+  poll.opts.forEach((o, i) => {
+    const b = el('button', 'ppopt' + (mine === i ? ' mine' : '') + (!poll!.open && counts[i] === top && top > 0 ? ' win' : '')); b.type = 'button'; b.disabled = !poll!.open;
+    const f = el('i'); f.style.width = `${(counts[i] / total) * 100}%`; b.append(f, el('span', '', o), el('em', '', String(counts[i])));
+    b.onclick = () => net.poll('vote', { i }); pin.appendChild(b);
+  });
+  pin.appendChild(el('small', '', poll.open ? `${poll.by} hỏi · ${Object.keys(poll.votes).length} người đã chọn · bấm để chọn` : `Đã chốt: ${poll.opts.filter((_, i) => counts[i] === top && top > 0).join(' / ') || 'chưa ai chọn'}`));
+  if (!poll.open) pinHide = window.setTimeout(() => { pin.hidden = true; }, 3 * 60_000);
+}
 function renderPoll() {
   const box = $('fpoll'); box.textContent = '';
   if (poll) {
@@ -151,14 +202,14 @@ function renderPoll() {
 function renderBans() {
   const b = $('fbans'); b.textContent = '';
   if (!banned.size) return;
-  b.appendChild(el('small', '', 'Đã bỏ khỏi hòm: '));
-  for (const i of banned) { const c = el('button', 'ichip', `${DISHES[i].n} ↺`); c.type = 'button'; c.title = 'Cho lại vào hòm'; c.onclick = () => { banned.delete(i); store.set('vh_food_ban', JSON.stringify([...banned])); renderBans(); }; b.appendChild(c); }
+  b.appendChild(el('small', '', 'Đã bỏ khỏi vòng quay: '));
+  for (const i of banned) { const c = el('button', 'ichip', `${DISHES[i].n} ↺`); c.type = 'button'; c.title = 'Cho lại vào vòng quay'; c.onclick = () => { banned.delete(i); store.set('vh_food_ban', JSON.stringify([...banned])); renderBans(); }; b.appendChild(c); }
 }
 function showTab(k: 'box' | 'poll') {
   document.querySelectorAll<HTMLElement>('#foodov .itab').forEach((t) => t.classList.toggle('on', t.dataset.k === k));
   $('fboxpane').hidden = k !== 'box'; $('fpoll').hidden = k !== 'poll';
 }
-export function openFood(tab: 'box' | 'poll' = 'box') { $('foodov').classList.add('on'); showTab(tab); renderPoll(); renderBans(); }
+export function openFood(tab: 'box' | 'poll' = 'box') { $('foodov').classList.add('on'); showTab(tab); renderPoll(); renderBans(); void loadImgs(); }
 export const pollNow = () => poll;
 export function initFood(n: FoodNet) {
   net = n;
@@ -168,7 +219,7 @@ export function initFood(n: FoodNet) {
   document.querySelectorAll<HTMLButtonElement>('#fkind button').forEach((b) => b.addEventListener('click', () => { kind = b.dataset.v!; document.querySelectorAll('#fkind button').forEach((x) => x.classList.toggle('on', x === b)); }));
   $('fopen').addEventListener('click', () => {
     if (rolling) return;
-    const p = pool(); if (!p.length) { $('fby').textContent = 'Hòm trống trơn: bỏ bớt bộ lọc hoặc cho lại vài món nha.'; return; }
+    const p = pool(); if (!p.length) { $('fby').textContent = 'Không còn món nào để quay: bỏ bớt bộ lọc hoặc cho lại vài món nha.'; return; }
     const seed = Math.floor(Math.random() * 2 ** 31);
     if (net.online()) net.roll(seed, p); else playRoll(net.myName(), seed, p);
   });

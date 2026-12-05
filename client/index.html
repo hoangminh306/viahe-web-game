@@ -14,7 +14,7 @@
   <div class="chips"><span class="chip" id="clock">--:--</span><span class="chip" id="wx">Thời tiết</span><button class="chip evc" id="evc" type="button" hidden></button><span class="chip tet" id="tetc" hidden></span><button class="chip blk" id="blkc" type="button" hidden>🕯️ Cúp điện · nghe kể chuyện</button><span class="chip" id="ppl">Đang mở quán…</span></div>
 </header>
 <div class="stage">
-  <canvas id="cv" aria-label="Quán cà phê vỉa hè VIAHE trên một con phố Việt Nam"></canvas>
+  <div class="cvwrap"><canvas id="cv" aria-label="Quán cà phê vỉa hè VIAHE trên một con phố Việt Nam"></canvas><div class="pollpin" id="pollpin" hidden></div></div>
   <p class="note" id="hint">Bấm vỉa hè để đi · bấm ghế để ngồi · bấm quầy để gọi món · <b>bấm vào nhân vật của bạn</b> để vẫy tay, cụng ly, oẳn tù tì, chụp hình · bàn thờ nhỏ để xin xăm · cô ngồi góc phải để bói bài.</p>
   <p class="note mnote">Kéo ngang để xem cả phố · chạm để đi, ngồi, gọi món · <b>chạm vào nhân vật của bạn</b> để mở menu</p>
 </div>
@@ -133,15 +133,15 @@
 <div class="ov" id="foodov"><div class="dlg fooddlg">
   <button class="x" type="button" data-close aria-label="Đóng">×</button>
   <h2>🍜 Trưa nay ăn gì?</h2>
-  <div class="itabs"><button class="itab on" type="button" data-k="box">🎁 Mở hòm món ăn</button><button class="itab" type="button" data-k="poll">🗳️ Bình chọn nhanh</button></div>
+  <div class="itabs"><button class="itab on" type="button" data-k="box">🎰 Quay món</button><button class="itab" type="button" data-k="poll">🗳️ Bình chọn nhanh</button></div>
   <div id="fboxpane">
     <div class="fbar" id="fmeal"><button type="button" class="ichip on" data-v="all">Bữa nào cũng được</button><button type="button" class="ichip" data-v="s">Sáng</button><button type="button" class="ichip" data-v="t">Trưa</button><button type="button" class="ichip" data-v="c">Chiều tối</button></div>
     <div class="fbar" id="fkind"><button type="button" class="ichip on" data-v="all">Món gì cũng được</button><button type="button" class="ichip" data-v="nuoc">Món nước</button><button type="button" class="ichip" data-v="kho">Món khô</button><button type="button" class="ichip" data-v="com">Cơm</button><button type="button" class="ichip" data-v="vat">Ăn vặt</button></div>
     <div class="freel" id="freel"><div class="fmark" aria-hidden="true"></div></div>
-    <p class="small fby" id="fby">Bấm mở hòm, cả phòng cùng xem món nào rơi ra. Món càng xịn càng hiếm!</p>
-    <button class="btn pri fopen" type="button" id="fopen">🎁 Mở hòm</button>
+    <div class="fgo"><button class="btn pri fopen" type="button" id="fopen">🎰 Quay!</button><p class="small fby" id="fby">Bấm Quay, cả phòng cùng xem món nào trúng. Món càng xịn càng hiếm!</p></div>
     <div class="fwin" id="fwin"></div>
     <div class="fbans" id="fbans"></div>
+    <p class="small fcredit">Ảnh món ăn lấy từ Wikipedia (giấy phép tự do), món nào chưa có ảnh thì dùng biểu tượng.</p>
   </div>
   <div id="fpoll" hidden></div>
 </div></div>
@@ -160,6 +160,12 @@
   <div class="ytdock" id="ytdock"></div>
   <div class="row ytrow"><div id="ytemo" class="ytemo"><button type="button" data-k="haha" aria-label="Haha">😂</button><button type="button" data-k="heart" aria-label="Thương">❤️</button><button type="button" data-k="wow" aria-label="Wow">😮</button><button type="button" data-k="clap" aria-label="Vỗ tay">👏</button><button type="button" data-k="fire" aria-label="Cháy">🔥</button><button type="button" data-k="sad" aria-label="Buồn">😢</button></div>
   <button class="btn" type="button" id="ytpip">🗗 Thu nhỏ (PiP)</button><button class="btn" type="button" id="ytmute">🔊 Tắt tiếng máy tôi</button><button class="btn" type="button" id="ytstop" hidden>⏹ Tắt màn hình chung</button></div>
+  <div class="ytqbox">
+    <h3 class="isec">🎶 Hộp nhạc yêu cầu</h3>
+    <p class="small">Dán link bài hát trên YouTube (nên lấy từ kênh chính thức của ca sĩ hoặc hãng nhạc) rồi bấm <b>Xếp hàng</b>. Hết bài đang chiếu thì bài được thả tim nhiều nhất phát tiếp. Mỗi người xếp tối đa 5 bài.</p>
+    <form id="ytqf" class="row wform"><input id="ytqurl" inputmode="url" autocomplete="off" placeholder="Link bài hát YouTube" aria-label="Link bài hát YouTube"><button class="btn" type="submit">➕ Xếp hàng</button></form>
+    <ol class="ytq" id="ytq"></ol>
+  </div>
   <p class="small">Đóng bảng này khi đang chiếu thì video thu nhỏ vào góc màn hình để bạn vừa xem vừa đi dạo quán; bấm ✕ trên khung nhỏ để tắt ở máy bạn, cả phòng vẫn xem tiếp. Video phát từ YouTube, quyền phát do YouTube và chủ kênh quyết định.</p>
 </div></div>
 <div class="ov game" id="gameov"><div class="dlg gamedlg">

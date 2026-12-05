@@ -115,6 +115,9 @@ document.addEventListener('pointerdown', () => { if (now && audio.paused && !mut
 
 export function openRadio(first = 'vnmusic') {
   const body = open('Đài radio của quán', 'Chọn một đài hay một bài: cả quán cùng nghe. Ai cũng tắt tiếng riêng được.');
+  const req = el('button', 'btn fbradio', '🎶 Hộp nhạc yêu cầu (nhạc Việt trên YouTube)'); req.type = 'button';
+  req.onclick = () => { document.getElementById('infoov')?.classList.remove('on'); document.getElementById('watchb')?.click(); setTimeout(() => document.getElementById('ytqurl')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 300); };
+  body.appendChild(req);
   tabs(body, [['vnmusic', 'Nhạc Việt'], ['vn', 'Đài Việt Nam'], ['sport', '⚽ Tường thuật bóng đá'], ['lofi', 'Lofi'], ['jazz', 'Jazz'], ['music', 'Nhạc không bản quyền']], (k, list) => {
     loading(list);
     if (k === 'music') return void musicTab(list);

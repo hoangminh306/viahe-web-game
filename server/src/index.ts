@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
 import {
   MAX_PLAYERS_PER_ROOM, SEAT_COUNT, MENU_COUNT, ROOM_RE, COLOR_RE, SEATS_PER_TABLE, PHOTO_IMG_MAX, PHOTO_COUNTDOWN_MS, VOICE_MAX_MS, VOICE_AUDIO_MAX, AUDIO_RE, normAudio, FACE_RE, isEmote, NOTE_COLORS, type PublicRoom, type Note, type Booking,
-  type ClientMsg, type YtState, type Poll, YT_ID_RE, type ServerMsg, type PlayerState, type RoomWeather, type EmoteKind, type Photo, type PhotoPart,
+  type ClientMsg, type YtState, type Poll, type YtReq, YT_ID_RE, type ServerMsg, type PlayerState, type RoomWeather, type EmoteKind, type Photo, type PhotoPart,
 } from '../../shared/protocol.ts';
 import { cleanText } from './filter.ts';
 import { resolve, isPick, PICK_MS, type RpsGame } from './rps.ts';
@@ -62,6 +62,7 @@ interface Room {
   merges: [number, number][]; // tables pushed together
   yt: YtState | null; // the shared screen
   poll: Poll | null;
+  ytq: YtReq[]; // song requests waiting for the shared screen
 }
 
 interface TableGame { table: number; eng: Engine<BaseState>; s: BaseState; sentV: number; sentAt: number; endedAt: number }
@@ -150,6 +151,34 @@ function finishPhoto(room: Room, shoot: PhotoSession) {
   broadcast(room, { t: 'photo', photo });
 }
 
+// ---------- shared screen helpers: video titles from YouTube's public oEmbed, and the request queue
+const titles = new Map<string, string>();
+async function ytTitle(id: string) {
+  if (titles.has(id)) return titles.get(id)!;
+  try {
+    const r = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}&format=json`, { signal: AbortSignal.timeout(5000) });
+    if (!r.ok) return '';
+    const j = await r.json() as { title?: string; author_name?: string };
+    const title = cleanText(`${j.title ?? ''}${j.author_name ? ` · ${j.author_name}` : ''}`).slice(0, 100);
+    if (titles.size > 500) titles.clear();
+    titles.set(id, title); return title;
+  } catch { return ''; }
+}
+function fillTitle(room: Room, id: string) {
+  void ytTitle(id).then((title) => { if (title && room.yt?.id === id && !room.yt.title) { room.yt = { ...room.yt, title }; broadcast(room, { t: 'yt', v: room.yt, now: Date.now() }); } });
+}
+function playNext(room: Room) {
+  const t = Date.now();
+  const next = [...room.ytq].sort((a, b) => b.votes.length - a.votes.length || a.at - b.at)[0];
+  if (next) {
+    room.ytq = room.ytq.filter((x) => x !== next);
+    room.yt = { id: next.id, title: next.title, by: next.by, pos: 0, playing: true, at: t };
+    fillTitle(room, next.id);
+  } else room.yt = null;
+  broadcast(room, { t: 'yt', v: room.yt, now: t, by: next?.by, op: next ? 'load' : 'stop' });
+  broadcast(room, { t: 'ytq', list: room.ytq });
+}
+
 function handle(c: Client, msg: ClientMsg) {
   const s = c.state;
   switch (msg.t) {
@@ -160,7 +189,7 @@ function handle(c: Client, msg: ClientMsg) {
       if (!name) return send(c.ws, { t: 'error', code: 'bad_name' });
       leave(c);
       let room = rooms.get(code);
-      if (!room) { room = { code, clients: new Set(), host: null, weather: null, dirty: true, rps: new Map(), shoots: new Map(), photos: [], games: new Map(), radio: null, pub: null, bans: new Map(), knocks: new Map(), keep: keepOf(code), merges: [], yt: null, poll: null }; rooms.set(code, room); }
+      if (!room) { room = { code, clients: new Set(), host: null, weather: null, dirty: true, rps: new Map(), shoots: new Map(), photos: [], games: new Map(), radio: null, pub: null, bans: new Map(), knocks: new Map(), keep: keepOf(code), merges: [], yt: null, poll: null, ytq: [] }; rooms.set(code, room); }
       if (room.clients.size >= MAX_PLAYERS_PER_ROOM) return send(c.ws, { t: 'error', code: 'full' });
       c.tok = typeof msg.tok === 'string' ? msg.tok.slice(0, 40) : '';
       if (c.tok && (room.bans.get(c.tok) ?? 0) > Date.now()) return send(c.ws, { t: 'error', code: 'banned' });
@@ -177,6 +206,7 @@ function handle(c: Client, msg: ClientMsg) {
       if (room.radio) send(c.ws, { t: 'radio', ...room.radio });
       if (room.yt) send(c.ws, { t: 'yt', v: room.yt, now: Date.now() });
       if (room.poll) send(c.ws, { t: 'poll', poll: room.poll });
+      if (room.ytq.length) send(c.ws, { t: 'ytq', list: room.ytq });
       send(c.ws, { t: 'notes', list: room.keep.notes.map(pubNote) });
       send(c.ws, { t: 'bookings', list: room.keep.bookings.map(pubBook) });
       send(c.ws, { t: 'cat', cat: room.keep.cat });
@@ -433,9 +463,16 @@ function handle(c: Client, msg: ClientMsg) {
       c.lastYt = t;
       const at = (y: YtState) => y.pos + (y.playing ? (t - y.at) / 1000 : 0);
       const pos = typeof msg.pos === 'number' && isFinite(msg.pos) ? Math.min(24 * 3600, Math.max(0, msg.pos)) : null;
+      if (msg.op === 'ended') {
+        // the first viewer whose video ended moves the room on to the most wanted request
+        if (!room.yt || msg.id !== room.yt.id) return;
+        playNext(room);
+        return;
+      }
       if (msg.op === 'load') {
         if (typeof msg.id !== 'string' || !YT_ID_RE.test(msg.id)) return;
         room.yt = { id: msg.id, title: cleanText(String(msg.title ?? '')).slice(0, 100), by: s.n, pos: 0, playing: true, at: t };
+        fillTitle(room, msg.id);
       } else if (!room.yt) return;
       else if (msg.op === 'stop') room.yt = null;
       else if (msg.op === 'play') room.yt = { ...room.yt, pos: pos ?? at(room.yt), playing: true, at: t };
@@ -443,6 +480,25 @@ function handle(c: Client, msg: ClientMsg) {
       else if (msg.op === 'seek' && pos !== null) room.yt = { ...room.yt, pos, at: t };
       else return;
       broadcast(room, { t: 'yt', v: room.yt, now: t, by: s.n, op: msg.op });
+      return;
+    }
+    case 'ytq': {
+      const room = c.room;
+      if (!room || typeof msg.id !== 'string' || !YT_ID_RE.test(msg.id)) return;
+      const t = Date.now();
+      if (t - c.lastYt < 400) return;
+      c.lastYt = t;
+      const it = room.ytq.find((x) => x.id === msg.id);
+      if (msg.op === 'add') {
+        if (it || room.yt?.id === msg.id) return;
+        if (room.ytq.filter((x) => x.byId === s.id).length >= 5 || room.ytq.length >= 30) return send(c.ws, { t: 'error', code: 'rate' });
+        room.ytq.push({ id: msg.id, title: '', by: s.n, byId: s.id, votes: [s.id], at: t });
+        void ytTitle(msg.id).then((title) => { const x = room.ytq.find((y) => y.id === msg.id); if (x && title) { x.title = title; broadcast(room, { t: 'ytq', list: room.ytq }); } });
+        if (!room.yt) { playNext(room); return; }
+      } else if (!it) return;
+      else if (msg.op === 'vote') it.votes = it.votes.includes(s.id) ? it.votes.filter((v) => v !== s.id) : [...it.votes, s.id];
+      else if (msg.op === 'remove') { if (it.byId !== s.id && room.host !== c) return; room.ytq = room.ytq.filter((x) => x !== it); }
+      broadcast(room, { t: 'ytq', list: room.ytq });
       return;
     }
     case 'roll': {

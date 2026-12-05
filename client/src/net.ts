@@ -1,6 +1,6 @@
 // WebSocket client for the VIAHE server, with automatic reconnect.
 // When no server URL is configured (e.g. the single-file preview) the game runs offline with NPCs only.
-import type { Poll, YtState, ClientMsg, ServerMsg, PlayerState, RoomWeather, EmoteKind, RpsPick, Photo, GameKind, BaseState, Note, Booking, CatState } from '../../shared/protocol';
+import type { YtReq, Poll, YtState, ClientMsg, ServerMsg, PlayerState, RoomWeather, EmoteKind, RpsPick, Photo, GameKind, BaseState, Note, Booking, CatState } from '../../shared/protocol';
 
 export type NetStatus = 'offline' | 'connecting' | 'online';
 
@@ -20,6 +20,7 @@ export interface NetHandlers {
   radio(m: { by: string; url: string; title: string; credit: string }): void;
   yt(v: YtState | null, now: number, by?: string, op?: string): void;
   roll(by: string, seed: number, pool: number[]): void;
+  ytq(list: YtReq[]): void;
   poll(p: Poll | null): void;
   voiceOk(n: number): void;
   rtc(from: string, data: unknown): void;
@@ -79,6 +80,7 @@ export class Net {
       else if (m.t === 'radio') this.h.radio(m);
       else if (m.t === 'yt') this.h.yt(m.v, m.now, m.by, m.op);
       else if (m.t === 'roll') this.h.roll(m.by, m.seed, m.pool);
+      else if (m.t === 'ytq') this.h.ytq(m.list);
       else if (m.t === 'poll') this.h.poll(m.poll);
       else if (m.t === 'voice_ok') this.h.voiceOk(m.n);
       else if (m.t === 'rtc') this.h.rtc(m.from, m.data);
@@ -141,7 +143,8 @@ export class Net {
   poll(op: 'new' | 'vote' | 'close', a: { q?: string; opts?: string[]; i?: number } = {}) {
     if (op === 'new') this.send({ t: 'poll', op, q: a.q ?? '', opts: a.opts ?? [] }); else if (op === 'vote') this.send({ t: 'poll', op, i: a.i ?? 0 }); else this.send({ t: 'poll', op });
   }
-  yt(op: 'load' | 'play' | 'pause' | 'seek' | 'stop', id?: string, pos?: number) { this.send({ t: 'yt', op, id, pos }); }
+  yt(op: 'load' | 'play' | 'pause' | 'seek' | 'stop' | 'ended', id?: string, pos?: number) { this.send({ t: 'yt', op, id, pos }); }
+  ytq(op: 'add' | 'vote' | 'remove', id: string) { this.send({ t: 'ytq', op, id }); }
   gameStart(kind: GameKind) { this.send({ t: 'game_start', kind }); }
   gameAct(a: unknown) { this.send({ t: 'game_act', a }); }
   photoStart() { this.send({ t: 'photo_start' }); }

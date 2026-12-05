@@ -78,7 +78,8 @@ export type ClientMsg =
   | { t: 'radio'; url: string; title: string; credit?: string } // url '' turns the café speaker off
   | { t: 'game_start'; kind: GameKind }
   | { t: 'game_act'; a: unknown }
-  | { t: 'yt'; op: 'load' | 'play' | 'pause' | 'seek' | 'stop'; id?: string; pos?: number; title?: string } // watch a YouTube video together
+  | { t: 'yt'; op: 'load' | 'play' | 'pause' | 'seek' | 'stop' | 'ended'; id?: string; pos?: number; title?: string } // watch a YouTube video together
+  | { t: 'ytq'; op: 'add' | 'vote' | 'remove'; id: string } // the song request queue on the shared screen
   | { t: 'roll'; seed: number; pool: number[] } // open the food box: everyone sees the same reel (seeded)
   | { t: 'poll'; op: 'new'; q: string; opts: string[] } | { t: 'poll'; op: 'vote'; i: number } | { t: 'poll'; op: 'close' };
 
@@ -113,6 +114,7 @@ export type ServerMsg =
   | { t: 'game'; table: number; state: BaseState | null; now: number }
   | { t: 'yt'; v: YtState | null; now: number; by?: string; op?: string }
   | { t: 'roll'; by: string; seed: number; pool: number[] }
+  | { t: 'ytq'; list: YtReq[] }
   | { t: 'poll'; poll: Poll | null }
   | { t: 'error'; code: 'full' | 'bad_room' | 'bad_name' | 'rate' | 'seat_taken' | 'rps_alone' | 'rps_busy' | 'rps_not_seated' | 'photo_busy' | 'photo_not_seated' | 'game_busy' | 'game_need_more' | 'game_not_seated' | 'voice_bad' | 'banned' | 'knock_gone' | 'knock_wait' | 'knock_here' | 'book_taken' }
   | { t: 'voice_ok'; n: number }
@@ -130,6 +132,7 @@ export type ServerMsg =
 export interface YtState { id: string; title: string; by: string; pos: number; playing: boolean; at: number }
 // a quick room poll; votes by player id (one each, can change)
 export interface Poll { id: string; q: string; opts: string[]; votes: Record<string, number>; names: Record<string, string>; by: string; byId: string; open: boolean; at: number }
+export interface YtReq { id: string; title: string; by: string; byId: string; votes: string[]; at: number }
 export const YT_ID_RE = /^[A-Za-z0-9_-]{11}$/;
 export interface Note { id: string; n: string; text: string; color: string; at: number; by: string } // by = browser token, to let the writer remove it
 export interface Booking { id: string; table: number; at: number; n: string; note: string; by: string }

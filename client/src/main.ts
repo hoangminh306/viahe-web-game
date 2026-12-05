@@ -4,7 +4,7 @@ import { love, type LoveResult } from './games/love';
 import { initStories, openStories, blackoutNow, forceBlackout, blackoutWindow } from './stories';
 import { api as feedApi } from './street-info';
 import { initFood, onRoll, onPoll, pollNow, openFood } from './food';
-import { initWatch, onYt, openWatch, floatReact, watching } from './watch';
+import { onQueue, initWatch, onYt, openWatch, floatReact, watching } from './watch';
 import { W, H, WALK, TABLES, SEATS, COUNTER, MENU, SHIRTS, CITIES } from './config';
 import { ROOM_RE, skyLabel, type PlayerState, type RoomWeather, type EmoteKind } from '../../shared/protocol';
 import { rand, pick } from './draw/util';
@@ -265,6 +265,7 @@ const net = new Net(serverUrl, {
     setTimeout(() => { if (!ptt.recording) miclbl.textContent = 'Giữ để nói'; }, 2000);
   },
   yt(v, t, by, op) { onYt(v, t, by, op); },
+  ytq(list) { onQueue(list); },
   roll(by, seed, pool) { onRoll(by, seed, pool); if (by !== me.n) sayOn(staff, `${by} đang mở hòm "Ăn gì đây?", bấm 🍜 để xem cùng!`); },
   poll(p) {
     const was = pollNow(); onPoll(p);
@@ -840,7 +841,7 @@ $('chatf').addEventListener('submit', (e) => {
 });
 
 // ---------- emoji reactions
-initWatch({ online: () => net.online, send: (op, id, pos) => net.yt(op, id, pos), myName: () => me.n, react: (k) => { if (!me.n) return; me.emo = k as EmoteKind; me.emoAt = now(); net.emo(k as EmoteKind); } }, (line) => sayOn(staff, line));
+initWatch({ online: () => net.online, send: (op, id, pos) => net.yt(op, id, pos), queue: (op, id) => net.ytq(op, id), myId: () => (net.online ? myId : 'me'), isHost: () => isHost || !net.online, myName: () => me.n, react: (k) => { if (!me.n) return; me.emo = k as EmoteKind; me.emoAt = now(); net.emo(k as EmoteKind); } }, (line) => sayOn(staff, line));
 // offline there is no server to keep the poll: keep it here
 let localPoll: import('../../shared/protocol').Poll | null = null;
 initFood({
