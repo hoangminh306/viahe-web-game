@@ -17,6 +17,7 @@ export interface NetHandlers {
   photo(p: Photo): void;
   photos(list: Photo[]): void;
   voice(id: string, audio: string, text: string, ms: number): void;
+  radio(m: { by: string; url: string; title: string; credit: string }): void;
   game(table: number, state: BaseState | null, serverNow: number): void;
 }
 
@@ -61,6 +62,7 @@ export class Net {
       else if (m.t === 'photo') this.h.photo(m.photo);
       else if (m.t === 'photos') this.h.photos(m.list);
       else if (m.t === 'voice') this.h.voice(m.id, m.audio, m.text, m.ms);
+      else if (m.t === 'radio') this.h.radio(m);
       else if (m.t === 'game') this.h.game(m.table, m.state, m.now);
     };
     ws.onclose = () => {
@@ -92,6 +94,7 @@ export class Net {
   rpsStart() { this.send({ t: 'rps_start' }); }
   rpsPick(pick: RpsPick) { this.send({ t: 'rps_pick', pick }); }
   voice(audio: string, text: string, ms: number) { this.send({ t: 'voice', audio, text, ms }); }
+  radio(url: string, title: string, credit: string) { this.send({ t: 'radio', url, title, credit }); }
   gameStart(kind: GameKind) { this.send({ t: 'game_start', kind }); }
   gameAct(a: unknown) { this.send({ t: 'game_act', a }); }
   photoStart() { this.send({ t: 'photo_start' }); }

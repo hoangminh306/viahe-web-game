@@ -1,6 +1,6 @@
 // VIAHE Online: game loop, world state, input and UI wiring.
 import { W, H, WALK, TABLES, SEATS, COUNTER, MENU, SHIRTS, CITIES } from './config';
-import { ROOM_RE, type PlayerState, type RoomWeather, type EmoteKind } from '../../shared/protocol';
+import { ROOM_RE, skyLabel, type PlayerState, type RoomWeather, type EmoteKind } from '../../shared/protocol';
 import { rand, pick } from './draw/util';
 import { drawPerson, drawCup, drawNameTag, drawBubble } from './draw/people';
 import { paintStreet, drawSky, drawStreet, drawTree, drawNightLights } from './draw/street';
@@ -13,7 +13,8 @@ import { isTet, countdownText, drawTetBack, drawTetFront, newLion, updateLion, d
 import { QUE, drawQue, renderQueCard, drawCards, meaning, SUITS, RANKS, POSITIONS, drawTarot, TAROT_POS } from './games/fortune';
 import { RpsPanel, resolveLocal, randomPick, PICK_MS } from './games/rps';
 import { drawHandBadge } from './draw/hands';
-import { ALTAR, TELLER, drawAltar, drawTeller, drawShake, burst, drawBits } from './draw/spots';
+import { ALTAR, TELLER, RADIO, NEWS, BOARD, drawAltar, drawTeller, drawShake, burst, drawBits, drawRadio, drawNewsStand, drawBoard } from './draw/spots';
+import { setApiBase, initRadio, onRadio, openRadio, openNews, openFootball, primeFootball, nextVN, playing as radioOn } from './street-info';
 import { snapSelfie, renderPhoto, preloadSegmenter } from './games/photo';
 import { ensurePermission } from './permission';
 import { PushToTalk, play } from './voice';
@@ -95,6 +96,8 @@ let storm: Storm | null = null;
 const trungthu = () => decor === 'trungthu' || (decor === 'auto' && isTrungThuSeason());
 const bongda = () => decor === 'bongda';
 const teller = { x: TELLER.x, y: TELLER.y, say: '', sayAt: -1e9, n: 'Cô Sáu' };
+const newsman = { x: NEWS.x, y: NEWS.y, say: '', sayAt: -1e9, n: 'Chú Ba báo' };
+let newsWave = -1e9;
 let lion: Lion | null = null, nextLion = 8;
 let bikes: Bike[] = [];
 let vendor: { def: VendorDef; x: number; y: number; say: string; sayAt: number; lastCall: number } | null = null;
@@ -190,6 +193,10 @@ const net = new Net(serverUrl, {
     if (!state) { if (gameTable === table) { overlay.close(); gameTable = -1; } return; }
     if (mine) { gameTable = table; overlay.show(state); }
     else if (state.over && state.winner) { const a = actorOf(state.winner); if (a && !a.jumpAt) { a.jumpAt = now(); } }
+  },
+  radio(m) {
+    onRadio(m);
+    if (m.url && m.by !== me.n) sayOn(staff, `${m.by} vừa mở ${m.title || 'nhạc'} nè!`);
   },
   voice(id, audio, text, ms) {
     const a = peers.get(id);
@@ -375,6 +382,9 @@ function render(t: number) {
   if (staffOut) ents.push({ y: staff.y, f: drawStaff });
   ents.push({ y: ALTAR.y, f: () => drawAltar(ctx, t) });
   ents.push({ y: TELLER.y, f: () => drawTeller(ctx, t) });
+  ents.push({ y: NEWS.y, f: () => drawNewsStand(ctx, t, (n - newsWave) / 1000 < 1 ? (n - newsWave) / 1000 : 0) });
+  ents.push({ y: BOARD.y, f: () => drawBoard(ctx, nextVN ? `VN – ${nextVN.home === 'Vietnam' ? nextVN.away : nextVN.home} ${new Date(nextVN.at).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })}` : 'Xem lịch tại đây') });
+  ents.push({ y: COUNTER.y + 15, f: () => drawRadio(ctx, t, radioOn) });
   ents.push({ y: 350, f: () => drawTree(ctx) });
   ents.sort((a, b) => a.y - b.y).forEach((e) => e.f());
 
@@ -415,6 +425,7 @@ function render(t: number) {
   drawBubble(ctx, staff.x, staff.y - 70, staff.say, n - staff.sayAt);
   drawBubble(ctx, cat.x + 14, cat.y - 34, cat.say, n - cat.sayAt);
   drawBubble(ctx, teller.x, teller.y - 90, teller.say, n - teller.sayAt);
+  drawBubble(ctx, newsman.x, newsman.y - 62, newsman.say, n - newsman.sayAt);
   if (lion) drawBubble(ctx, lion.x - 10, LION_Y - 120, lion.say, n - lion.sayAt);
   if (parade) drawBubble(ctx, parade.x - 90, 340, parade.say, n - parade.sayAt);
   drawRadial();
@@ -426,11 +437,10 @@ function render(t: number) {
   }
 }
 
-const WX_NAME = { sun: 'Nắng', cloud: 'Âm u', rain: 'Mưa' } as const;
 function chips() {
   const d = new Date(), w = weather();
   $('clock').textContent = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-  const sky = darkness() > 0.3 && w.kind === 'sun' ? 'Trời quang' : WX_NAME[w.kind];
+  const sky = skyLabel(override !== 'auto' ? { ...w, code: undefined } : w, darkness() > 0.3);
   $('wx').textContent = `${w.city} · ${sky} · ${w.tempC}°C`;
   const tc = $('tetc'), cd = countdownText();
   tc.hidden = !cd || !isTet(decor) && !cd.startsWith('Còn');
@@ -462,6 +472,9 @@ cv.addEventListener('pointerdown', (e) => {
   }
   const headY = (isSitting(me) ? me.y - 10 : me.y) - 44;
   if (Math.abs(p.x - me.x) < 20 && p.y > headY - 20 && p.y < me.y + 6) { radial = { at: now(), items: radialItems() }; if (me.seat !== null) preloadSegmenter(); return; }
+  if (Math.abs(p.x - RADIO.x) < 20 && p.y > RADIO.y - 32 && p.y < RADIO.y + 4) { sayOn(staff, 'Muốn nghe đài nào, chọn đi nè!'); openRadio(); return; }
+  if (Math.abs(p.x - BOARD.x) < 26 && p.y > BOARD.y - 60 && p.y < BOARD.y + 6) { openFootball(); return; }
+  if (p.x > NEWS.x - 18 && p.x < NEWS.x + 44 && p.y > NEWS.y - 60 && p.y < NEWS.y + 8) { newsWave = now(); sayOn(newsman, pick(['Báo đây báo đây, tin mới nóng hổi!', 'Mua tờ báo đọc chơi con!', 'Báo sáng nay có tin hay lắm nè!'])); setTimeout(openNews, 500); return; }
   if (Math.abs(p.x - ALTAR.x) < 30 && p.y > ALTAR.y - 70 && p.y < ALTAR.y + 10) { goDo('xam', ALTAR.x + 34, ALTAR.y + 22); return; }
   if (Math.abs(p.x - TELLER.x + 10) < 45 && p.y > TELLER.y - 80 && p.y < TELLER.y + 10) { goDo('bai', TELLER.x - 52, TELLER.y + 26); return; }
   if (lion && Math.abs(p.x - lion.x) < 70 && p.y > LION_Y - 90 && p.y < LION_Y + 10) {
@@ -900,7 +913,7 @@ const photos: { id: string; url: string }[] = [];
 async function addPhoto(p: Photo, open: boolean) {
   if (photos.some((x) => x.id === p.id)) return;
   const w = weather();
-  const canvas = await renderPhoto(p, { backdrop: backdrop(), city: w.city, weather: `${WX_NAME[w.kind]} ${w.tempC}°C` });
+  const canvas = await renderPhoto(p, { backdrop: backdrop(), city: w.city, weather: `${skyLabel(override !== 'auto' ? { ...w, code: undefined } : w, darkness(new Date(p.at)) > 0.3)} ${w.tempC}°C` });
   const url = canvas.toDataURL('image/jpeg', 0.9);
   photos.push({ id: p.id, url });
   const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'new';
@@ -991,6 +1004,9 @@ chips();
 requestAnimationFrame(loop);
 
 void loadArt();
+setApiBase(serverUrl);
+initRadio({ send: (url, title, credit) => net.radio(url, title, credit), online: () => net.online, say: (l) => sayOn(staff, l), myName: () => me.n });
+primeFootball(); setInterval(primeFootball, 30 * 60 * 1000);
 
 // test hook: #dev in the URL lets automated checks start a table game without clicking the canvas menu
 if (location.hash.includes('dev')) (window as unknown as { vh: unknown }).vh = {

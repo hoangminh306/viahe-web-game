@@ -65,3 +65,71 @@ export function drawBits(ctx: Ctx, dt: number) {
     ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.r); ctx.fillStyle = b.c; ctx.globalAlpha = Math.min(1, b.life * 2); ctx.fillRect(-3, -2, 6, 4); ctx.restore();
   }
 }
+
+// ---------- radio on the counter, chú bán báo, and the chalkboard with the football schedule
+export const RADIO = { x: 622, y: 236 };
+export const NEWS = { x: 748, y: 300 };
+export const BOARD = { x: 418, y: 294 };
+
+export function drawRadio(ctx: Ctx, t: number, on: boolean) {
+  const { x, y } = RADIO;
+  if (art(ctx, 'radio', x, y)) return;
+  const bob = on ? Math.abs(Math.sin(t * 7)) * 1.2 : 0;
+  ctx.fillStyle = '#5A4634'; rr(ctx, x - 15, y - 17 - bob, 30, 17, 4); ctx.fill();
+  ctx.strokeStyle = '#2B2620'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x - 9, y - 17 - bob); ctx.lineTo(x - 4, y - 25 - bob); ctx.lineTo(x + 4, y - 25 - bob); ctx.lineTo(x + 9, y - 17 - bob); ctx.stroke();
+  ctx.fillStyle = '#E8DCC4'; circle(ctx, x - 7, y - 8 - bob, 5); ctx.fill(); circle(ctx, x + 7, y - 8 - bob, 5); ctx.fill();
+  ctx.fillStyle = '#2B2620'; circle(ctx, x - 7, y - 8 - bob, 2.5 + (on ? Math.sin(t * 14) * 0.8 : 0)); ctx.fill(); circle(ctx, x + 7, y - 8 - bob, 2.5 + (on ? Math.cos(t * 14) * 0.8 : 0)); ctx.fill();
+  ctx.fillStyle = on ? '#F2C230' : '#8A7A66'; ctx.fillRect(x - 3, y - 15 - bob, 6, 3);
+  if (on) {
+    // little notes drifting up
+    ctx.fillStyle = '#C46A2B'; ctx.font = '13px serif'; ctx.textAlign = 'center';
+    for (let i = 0; i < 3; i++) {
+      const k = (t * 0.6 + i / 3) % 1;
+      ctx.globalAlpha = 1 - k; ctx.fillText(i % 2 ? '♪' : '♫', x + 10 + Math.sin(k * 6 + i) * 8, y - 26 - k * 34); 
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+
+export function drawNewsStand(ctx: Ctx, t: number, wave: number) {
+  const { x, y } = NEWS;
+  if (art(ctx, 'news', x + 8, y + 4)) return;
+  // folding rack with today's papers, masthead colours of a few dailies (no logos)
+  const rx = x + 24;
+  shadow(ctx, rx, y + 2, 20, 4);
+  ctx.strokeStyle = '#5A4634'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(rx - 16, y); ctx.lineTo(rx - 10, y - 40); ctx.lineTo(rx + 10, y - 40); ctx.lineTo(rx + 16, y); ctx.stroke();
+  const cols = ['#9F224E', '#ED1C24', '#0D4A8F', '#0A7F3F'];
+  cols.forEach((c, i) => {
+    const px = rx - 13 + (i % 2) * 14, py = y - 38 + Math.floor(i / 2) * 18;
+    ctx.fillStyle = '#FFFDF7'; ctx.fillRect(px, py, 12, 16);
+    ctx.fillStyle = c; ctx.fillRect(px, py, 12, 4);
+    ctx.fillStyle = '#B9AE9A'; ctx.fillRect(px + 2, py + 7, 8, 1.2); ctx.fillRect(px + 2, py + 10, 8, 1.2); ctx.fillRect(px + 2, py + 13, 5, 1.2);
+  });
+  // stool + chú bán báo reading
+  ctx.fillStyle = '#2F5DA8'; ctx.beginPath(); ctx.moveTo(x - 11, y - 12); ctx.lineTo(x + 11, y - 12); ctx.lineTo(x + 8, y + 1); ctx.lineTo(x - 8, y + 1); ctx.fill();
+  drawPerson(ctx, { x, y, shirt: '#7A8B5A', hair: '#9A9A9A', sitting: true, hat: 'cap' }, t);
+  // the paper he holds up (waves it when someone calls him)
+  const lift = wave > 0 ? Math.sin(wave * 20) * 4 : 0;
+  ctx.fillStyle = '#FFFDF7'; ctx.save(); ctx.translate(x - 2, y - 28 + lift); ctx.rotate(-0.08);
+  ctx.fillRect(-12, -10, 20, 14); ctx.fillStyle = '#ED1C24'; ctx.fillRect(-12, -10, 20, 3);
+  ctx.fillStyle = '#B9AE9A'; ctx.fillRect(-9, -4, 14, 1.2); ctx.fillRect(-9, -1, 14, 1.2);
+  ctx.restore();
+}
+
+export function drawBoard(ctx: Ctx, line: string) {
+  const { x, y } = BOARD;
+  if (art(ctx, 'board', x, y + 2)) return;
+  shadow(ctx, x, y + 2, 22, 4);
+  ctx.strokeStyle = '#7A5A3A'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(x - 18, y); ctx.lineTo(x - 12, y - 52); ctx.moveTo(x + 18, y); ctx.lineTo(x + 12, y - 52); ctx.stroke();
+  ctx.fillStyle = '#8A5A2B'; rr(ctx, x - 22, y - 56, 44, 40, 3); ctx.fill();
+  ctx.fillStyle = '#2E3B33'; rr(ctx, x - 19, y - 53, 38, 34, 2); ctx.fill();
+  ctx.fillStyle = '#F4EEDC'; ctx.textAlign = 'center';
+  ctx.font = '700 7px Quicksand, sans-serif'; ctx.fillText('BÓNG ĐÁ', x, y - 44);
+  ctx.font = '600 6px Quicksand, sans-serif';
+  const words = line.split(' '); let l1 = '', l2 = '';
+  for (const w of words) (l1.length + w.length < 11 ? (l1 += (l1 ? ' ' : '') + w) : (l2 += (l2 ? ' ' : '') + w));
+  ctx.fillText(l1, x, y - 34); ctx.fillText(l2.slice(0, 12), x, y - 26);
+  ctx.fillStyle = '#F2C230'; circle(ctx, x + 13, y - 22, 2.5); ctx.fill();
+}

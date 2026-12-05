@@ -1,6 +1,7 @@
 // VIAHE Online realtime server: plain WebSocket rooms, one room per café.
 // Run: npm run dev:server  (PORT defaults to 2567)
 import { createServer } from 'node:http';
+import { handleApi } from './feeds.ts';
 import { randomUUID } from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
 import {
@@ -23,6 +24,7 @@ interface Client {
   lastSay: number;
   lastPhoto: number;
   lastVoice: number;
+  lastRadio: number;
   alive: boolean;
 }
 
@@ -41,6 +43,7 @@ interface Room {
   shoots: Map<number, PhotoSession>; // one photo per table at a time
   photos: Photo[]; // newest last, room-only, kept in memory
   games: Map<number, TableGame>; // bầu cua / caro / nối từ / air hockey, one per table
+  radio: { by: string; url: string; title: string; credit: string } | null; // what the café speaker plays
 }
 
 interface TableGame { table: number; eng: Engine<BaseState>; s: BaseState; sentV: number; sentAt: number; endedAt: number }
@@ -129,7 +132,7 @@ function handle(c: Client, msg: ClientMsg) {
       if (!name) return send(c.ws, { t: 'error', code: 'bad_name' });
       leave(c);
       let room = rooms.get(code);
-      if (!room) { room = { code, clients: new Set(), host: null, weather: null, dirty: true, rps: new Map(), shoots: new Map(), photos: [], games: new Map() }; rooms.set(code, room); }
+      if (!room) { room = { code, clients: new Set(), host: null, weather: null, dirty: true, rps: new Map(), shoots: new Map(), photos: [], games: new Map(), radio: null }; rooms.set(code, room); }
       if (room.clients.size >= MAX_PLAYERS_PER_ROOM) return send(c.ws, { t: 'error', code: 'full' });
       s.n = name;
       s.c = COLOR_RE.test(msg.c) ? msg.c : '#C46A2B';
@@ -140,6 +143,7 @@ function handle(c: Client, msg: ClientMsg) {
       room.dirty = true;
       send(c.ws, { t: 'welcome', id: s.id, room: code, host: room.host === c });
       if (room.photos.length) send(c.ws, { t: 'photos', list: room.photos });
+      if (room.radio) send(c.ws, { t: 'radio', ...room.radio });
       return;
     }
     case 'move': {
@@ -232,6 +236,19 @@ function handle(c: Client, msg: ClientMsg) {
       for (const o of room.clients) if (o !== c) send(o.ws, { t: 'voice', id: s.id, audio: msg.audio, text, ms });
       return;
     }
+    case 'radio': {
+      // One shared speaker per room: whoever picks a station or song changes it for everyone.
+      const room = c.room;
+      if (!room) return;
+      const t = Date.now();
+      if (t - c.lastRadio < 2000) return send(c.ws, { t: 'error', code: 'rate' });
+      c.lastRadio = t;
+      const url = String(msg.url ?? '');
+      if (url && (url.length > 600 || !/^https:\/\/[^\s"'<>]+$/.test(url))) return;
+      room.radio = url ? { by: s.n, url, title: cleanText(String(msg.title ?? '')).slice(0, 80), credit: cleanText(String(msg.credit ?? '')).slice(0, 120) } : null;
+      broadcast(room, { t: 'radio', by: s.n, url, title: room.radio?.title ?? '', credit: room.radio?.credit ?? '' });
+      return;
+    }
     case 'game_start': {
       const room = c.room;
       if (!room || !isGameKind(msg.kind)) return;
@@ -260,14 +277,15 @@ function handle(c: Client, msg: ClientMsg) {
       // Only the host's weather counts: the café follows the host's city.
       if (!c.room || c.room.host !== c || !msg.w) return;
       const kind = msg.w.kind === 'rain' || msg.w.kind === 'cloud' ? msg.w.kind : 'sun';
-      c.room.weather = { kind, tempC: clamp(msg.w.tempC, -10, 50), city: cleanText(String(msg.w.city ?? '')).slice(0, 40) };
+      c.room.weather = { kind, tempC: clamp(msg.w.tempC, -10, 50), city: cleanText(String(msg.w.city ?? '')).slice(0, 40), code: Number.isInteger(msg.w.code) ? clamp(msg.w.code as number, 0, 99) : undefined };
       c.room.dirty = true;
       return;
     }
   }
 }
 
-const http = createServer((req, res) => {
+const http = createServer(async (req, res) => {
+  if (await handleApi(req, res)) return;
   // Health check for hosting providers.
   res.writeHead(200, { 'content-type': 'text/plain' });
   res.end(`viahe-online ok · ${rooms.size} rooms`);
@@ -276,7 +294,7 @@ const wss = new WebSocketServer({ server: http, maxPayload: 256 * 1024 });
 
 wss.on('connection', (ws) => {
   const c: Client = {
-    ws, room: null, lastSay: 0, lastPhoto: 0, lastVoice: 0, alive: true,
+    ws, room: null, lastSay: 0, lastPhoto: 0, lastVoice: 0, lastRadio: 0, alive: true,
     state: { id: randomUUID().slice(0, 8), n: '', c: '#C46A2B', x: 560, y: 300, tx: 560, ty: 300, seat: null, dr: null },
   };
   ws.on('pong', () => { c.alive = true; });

@@ -13,6 +13,23 @@ export interface RoomWeather {
   kind: WeatherKind;
   tempC: number;
   city: string;
+  code?: number; // WMO weather code, for a finer label
+}
+
+// Short Vietnamese sky label; at night "sun" becomes a clear sky.
+export function skyLabel(w: RoomWeather, night: boolean): string {
+  const c = w.code;
+  if (c === undefined) return w.kind === 'rain' ? 'Mưa' : w.kind === 'cloud' ? 'Nhiều mây' : night ? 'Trời quang' : 'Nắng';
+  if (c === 0) return night ? 'Trời quang' : 'Nắng';
+  if (c === 1) return night ? 'Ít mây' : 'Nắng nhẹ';
+  if (c === 2) return 'Có mây';
+  if (c === 3) return 'Âm u';
+  if (c === 45 || c === 48) return 'Sương mù';
+  if (c >= 51 && c <= 57) return 'Mưa phùn';
+  if (c >= 80 && c <= 82) return 'Mưa rào';
+  if (c >= 95) return 'Dông';
+  if (c >= 61 && c <= 67) return 'Mưa';
+  return w.kind === 'rain' ? 'Mưa' : 'Nhiều mây';
 }
 
 export interface PlayerState {
@@ -40,6 +57,7 @@ export type ClientMsg =
   | { t: 'photo_start' }
   | { t: 'photo_part'; session: string; img: string | null }
   | { t: 'voice'; audio: string; text: string; ms: number }
+  | { t: 'radio'; url: string; title: string; credit?: string } // url '' turns the café speaker off
   | { t: 'game_start'; kind: GameKind }
   | { t: 'game_act'; a: unknown };
 
@@ -68,6 +86,7 @@ export type ServerMsg =
   | { t: 'photo'; photo: Photo }
   | { t: 'photos'; list: Photo[] }
   | { t: 'voice'; id: string; audio: string; text: string; ms: number }
+  | { t: 'radio'; by: string; url: string; title: string; credit: string }
   | { t: 'game'; table: number; state: BaseState | null; now: number }
   | { t: 'error'; code: 'full' | 'bad_room' | 'bad_name' | 'rate' | 'seat_taken' | 'rps_alone' | 'rps_busy' | 'rps_not_seated' | 'photo_busy' | 'photo_not_seated' | 'game_busy' | 'game_need_more' | 'game_not_seated' };
 

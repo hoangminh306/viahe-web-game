@@ -273,3 +273,42 @@ canvas.hockey{display:block;width:auto;height:min(62vh,480px);aspect-ratio:300/4
 .tlhand .tc:first-child{margin-left:0}
 .tlhand .tc.up{transform:translateY(-14px);box-shadow:0 0 0 3px #F2C230}
 .tlbtns{justify-content:center;gap:10px;margin-top:10px}
+/* info panels: radio, news, football */
+.infodlg{width:min(560px,100%);max-height:88vh;display:flex;flex-direction:column}
+#infobody{overflow:auto;min-height:120px}
+.itabs{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.itab,.ichip{border:2px solid var(--line);background:#FFFDF7;border-radius:999px;padding:6px 12px;font:700 14px Quicksand,sans-serif;cursor:pointer}
+.itab.on,.ichip.on{background:#17140F;color:#E8DCC4;border-color:#17140F}
+.ichips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.ilist{display:flex;flex-direction:column;gap:6px}
+.irow{display:grid;gap:2px;text-align:left;border:0;background:#FFFDF7;border-radius:12px;padding:10px 12px;font:inherit;color:inherit;text-decoration:none;cursor:pointer;animation:deal .3s ease-out both;transition:transform .12s,background .2s}
+.irow:hover{background:#F6E6C4;transform:translateX(3px)}
+.irow small{color:#7A6E5A}
+.irow.trk{grid-template-columns:auto 1fr auto;align-items:center;gap:10px;cursor:default}
+.iplay{width:36px;height:36px;border-radius:50%;border:0;background:#C46A2B;color:#fff;cursor:pointer;font-size:14px}
+.ilic{font-size:12px;color:#2E5E3E}
+.iload{color:#7A6E5A;padding:14px 4px;text-align:center}
+.icredit{font-size:12px;color:#9A8E7A;margin-top:6px}
+.iday{margin:10px 0 2px;font-size:14px;text-transform:capitalize;color:#C46A2B}
+.irow.match{grid-template-columns:1fr auto 1fr;align-items:center;cursor:default}
+.irow.match .tm{font-weight:700}.irow.match .tm.r{text-align:right}
+.irow.match .sc{background:#17140F;color:#E8DCC4;border-radius:8px;padding:3px 10px;font-size:15px;min-width:64px;text-align:center}
+.irow.match .st{grid-column:1/-1;text-align:center}
+.irow.match.live .sc{background:#C8231F;animation:beat 1s ease-in-out infinite}
+.papers{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 10px}
+.paper{flex:0 0 auto;width:112px;height:76px;border:0;border-radius:6px;background:#FFFDF7;box-shadow:0 3px 0 #0002;border-top:12px solid var(--c);cursor:pointer;display:grid;place-content:center;gap:2px;font:inherit;animation:deal .35s ease-out both;transition:transform .2s}
+.paper b{font-size:15px;color:var(--c)}.paper small{font-size:11px;color:#7A6E5A}
+.paper.on{transform:translateY(-6px) rotate(-2deg);box-shadow:0 8px 14px #0003}
+.irow.news b{font-weight:600;line-height:1.3}
+/* now playing */
+#nowplay{position:fixed;left:12px;bottom:12px;z-index:8;display:flex;align-items:center;gap:8px;background:#17140F;color:#E8DCC4;border-radius:999px;padding:6px 10px 6px 6px;box-shadow:0 8px 24px #0005;max-width:min(520px,calc(100vw - 24px));animation:deal .3s ease-out}
+#nowplay[hidden]{display:none!important}
+#nowplay button{border:0;background:#2B2620;color:#E8DCC4;border-radius:50%;width:34px;height:34px;cursor:pointer;font-size:15px;flex:0 0 auto}
+#nowplay .npdisc{background:#C46A2B;font-size:17px}
+#nowplay.live .npdisc{animation:spin 3s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.nptxt{display:grid;min-width:0;line-height:1.2}
+.nptxt b,.nptxt small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nptxt small{opacity:.75;font-size:12px}
+#npvol{width:80px;accent-color:#C46A2B}
+@media (max-width:520px){#npvol{display:none}}

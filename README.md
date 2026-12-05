@@ -34,6 +34,13 @@ Game gồm 2 phần, đưa lên 2 nơi:
 
    Không dùng gói Hobby (miễn phí) của Vercel: gói đó chỉ cho dự án cá nhân, phi thương mại, còn VIAHE quảng bá quán và nhận ủng hộ.
 
+### Nhạc không bản quyền (tùy chọn)
+
+Radio, báo và lịch bóng đá chạy luôn, không cần khóa. Riêng tab "Nhạc không bản quyền" lấy nhạc Creative Commons từ Jamendo, cần một khóa miễn phí:
+
+1. Vào https://devportal.jamendo.com, đăng ký và tạo một ứng dụng (Create App) để lấy **Client ID**.
+2. Trên Render → service máy chủ → Environment → thêm `JAMENDO_CLIENT_ID = <Client ID>` → Save (Render tự khởi động lại).
+
 ## Làm tiếp với Claude Code
 
 Mở thư mục này trong Claude Code rồi nói việc muốn làm, ví dụ:

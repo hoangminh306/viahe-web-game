@@ -31,7 +31,8 @@ function loadSegmenter(): Promise<Seg | null> {
   return segPromise;
 }
 
-async function cutOut(frame: HTMLCanvasElement): Promise<HTMLCanvasElement> {
+async function cutOut(raw: HTMLCanvasElement): Promise<HTMLCanvasElement> {
+  const frame = brighten(raw); // dim rooms at night: lift exposure first, the model and the photo both look better
   const out = document.createElement('canvas');
   out.width = frame.width; out.height = frame.height;
   const o = out.getContext('2d')!;
@@ -44,11 +45,15 @@ async function cutOut(frame: HTMLCanvasElement): Promise<HTMLCanvasElement> {
         seg.send({ image: frame }).catch(reject);
         setTimeout(() => reject(new Error('timeout')), 6000);
       });
-      o.drawImage(mask, 0, 0, out.width, out.height);
-      o.globalCompositeOperation = 'source-in';
-      o.drawImage(frame, 0, 0);
-      o.globalCompositeOperation = 'source-over';
-      masked = coverage(out) > 0.05; // nobody found (dark room, no face): use the oval instead
+      const hard = hardMask(mask, out.width, out.height);
+      if (hard) {
+        // soften the edge a little so hair doesn't look cut with scissors
+        o.filter = 'blur(1.5px)'; o.drawImage(hard, 0, 0); o.filter = 'none';
+        o.globalCompositeOperation = 'source-in';
+        o.drawImage(frame, 0, 0);
+        o.globalCompositeOperation = 'source-over';
+        masked = coverage(out) > 0.05; // nobody found (no face in view): use the oval instead
+      }
       if (!masked) o.clearRect(0, 0, out.width, out.height);
     } catch { /* fall back below */ }
   }
@@ -59,6 +64,71 @@ async function cutOut(frame: HTMLCanvasElement): Promise<HTMLCanvasElement> {
     o.drawImage(frame, 0, 0);
   }
   return trimAndShrink(out);
+}
+
+// The model gives a soft confidence per pixel; low-confidence pixels made a grey haze around people.
+// Turn it into a clean mask: below 0.45 → gone, above 0.7 → solid, smooth in between; keep only the biggest blob.
+export function hardMask(mask: CanvasImageSource, w: number, h: number): HTMLCanvasElement | null {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(mask, 0, 0, w, h);
+  const im = g.getImageData(0, 0, w, h), d = im.data;
+  // some builds store confidence in alpha, others in the red channel with alpha = 255
+  let opaque = true; for (let i = 3; i < d.length; i += 4 * 97) if (d[i] < 250) { opaque = false; break; }
+  const conf = new Float32Array(w * h);
+  for (let i = 0, j = 0; i < d.length; i += 4, j++) {
+    const v = (opaque ? d[i] : d[i + 3]) / 255;
+    const t = Math.min(1, Math.max(0, (v - 0.45) / 0.25));
+    conf[j] = t * t * (3 - 2 * t);
+  }
+  // biggest connected region (on a coarse grid) so stray background bits drop out
+  const S = 4, gw = Math.ceil(w / S), gh = Math.ceil(h / S), lab = new Int32Array(gw * gh).fill(-1);
+  const on = (gx: number, gy: number) => conf[Math.min(h - 1, gy * S) * w + Math.min(w - 1, gx * S)] > 0.5;
+  let best = -1, bestN = 0, id = 0; const sizes: number[] = [];
+  for (let k = 0; k < gw * gh; k++) {
+    if (lab[k] !== -1 || !on(k % gw, (k / gw) | 0)) continue;
+    let n = 0; const st = [k]; lab[k] = id;
+    while (st.length) {
+      const q = st.pop()!; n++;
+      const x = q % gw, y = (q / gw) | 0;
+      for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) {
+        if (nx < 0 || ny < 0 || nx >= gw || ny >= gh) continue;
+        const nk = ny * gw + nx; if (lab[nk] !== -1 || !on(nx, ny)) continue;
+        lab[nk] = id; st.push(nk);
+      }
+    }
+    sizes.push(n); if (n > bestN) { bestN = n; best = id; }
+    id++;
+  }
+  if (best < 0) return null;
+  // keep friends sharing one camera too: any region at least a third of the biggest
+  const big = sizes.map((n) => n >= bestN / 3);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const j = y * w + x, gx = (x / S) | 0, gy = (y / S) | 0;
+    // keep pixels in the main blob or right next to it (edges)
+    const L = lab[gy * gw + gx]; let keep = L >= 0 && big[L];
+    if (!keep) for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = gx + ox, ny = gy + oy; if (nx >= 0 && ny >= 0 && nx < gw && ny < gh && lab[ny * gw + nx] >= 0 && big[lab[ny * gw + nx]]) { keep = true; break; } }
+    const a = keep ? Math.round(conf[j] * 255) : 0;
+    d[j * 4] = d[j * 4 + 1] = d[j * 4 + 2] = 255; d[j * 4 + 3] = a;
+  }
+  g.putImageData(im, 0, 0);
+  return c;
+}
+
+// Lift a dark frame towards a normal exposure (gain capped so noise doesn't explode).
+function brighten(src: HTMLCanvasElement): HTMLCanvasElement {
+  const t = document.createElement('canvas'); t.width = 48; t.height = 36;
+  const g = t.getContext('2d', { willReadFrequently: true })!; g.drawImage(src, 0, 0, 48, 36);
+  const d = g.getImageData(0, 0, 48, 36).data;
+  let sum = 0; for (let i = 0; i < d.length; i += 4) sum += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+  const mean = sum / (d.length / 4);
+  if (mean > 105) return src;
+  const gain = Math.min(2.4, 120 / Math.max(20, mean));
+  const out = document.createElement('canvas'); out.width = src.width; out.height = src.height;
+  const o = out.getContext('2d')!;
+  o.filter = `brightness(${gain.toFixed(2)}) contrast(1.08) saturate(1.1)`;
+  o.drawImage(src, 0, 0); o.filter = 'none';
+  return out;
 }
 
 function coverage(c: HTMLCanvasElement) {

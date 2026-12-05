@@ -96,6 +96,18 @@
   <img id="viewimg" alt="Ảnh chụp chung ở VIAHE">
   <div class="row mt"><a class="btn pri" id="viewsave" download="anh-viahe.jpg">Lưu ảnh</a></div>
 </div></div>
+<div class="ov" id="infoov"><div class="dlg reveal infodlg">
+  <button class="x" type="button" data-close aria-label="Đóng">×</button>
+  <h2 id="infotitle"></h2><p class="small" id="infosub"></p>
+  <div id="infobody"></div>
+</div></div>
+<div id="nowplay" hidden>
+  <button type="button" id="npopen" class="npdisc" aria-label="Mở danh sách đài">📻</button>
+  <div class="nptxt"><b id="nptitle"></b><small id="npsub"></small></div>
+  <input id="npvol" type="range" min="0" max="1" step="0.05" aria-label="Âm lượng">
+  <button type="button" id="npmute" aria-label="Tắt tiếng ở máy tôi">🔊</button>
+  <button type="button" id="npoff" aria-label="Tắt loa cả quán">⏹</button>
+</div>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

@@ -1,0 +1,156 @@
+// Public data the café shows: newspaper headlines (RSS), radio stations (radio-browser.info),
+// royalty-free tracks (Jamendo, needs JAMENDO_CLIENT_ID) and football fixtures (ESPN's public scoreboard).
+// Fetched by the server so browsers don't hit CORS, and cached so we stay polite to the sources.
+import type { IncomingMessage, ServerResponse } from 'node:http';
+
+const cache = new Map<string, { at: number; data: unknown }>();
+async function cached<T>(key: string, ttlMs: number, load: () => Promise<T>): Promise<T> {
+  const c = cache.get(key);
+  if (c && Date.now() - c.at < ttlMs) return c.data as T;
+  try {
+    const data = await load();
+    cache.set(key, { at: Date.now(), data });
+    return data;
+  } catch (e) {
+    if (c) return c.data as T; // stale is better than nothing
+    throw e;
+  }
+}
+async function get(url: string, as: 'text' | 'json' = 'json') {
+  const r = await fetch(url, { headers: { 'user-agent': 'viahe-online/1.0 (+https://github.com/hoangminh306/viahe-web-game)' }, signal: AbortSignal.timeout(8000) });
+  if (!r.ok) throw new Error(`${url} → ${r.status}`);
+  return as === 'text' ? r.text() : r.json();
+}
+
+// ---------- news: only headline, time and link (readers open the paper's own site)
+const PAPERS = [
+  { id: 'vnexpress', name: 'VnExpress', color: '#9F224E', url: 'https://vnexpress.net/rss/tin-moi-nhat.rss' },
+  { id: 'tuoitre', name: 'Tuổi Trẻ', color: '#ED1C24', url: 'https://tuoitre.vn/rss/tin-moi-nhat.rss' },
+  { id: 'thanhnien', name: 'Thanh Niên', color: '#0D4A8F', url: 'https://thanhnien.vn/rss/home.rss' },
+  { id: 'dantri', name: 'Dân trí', color: '#0A7F3F', url: 'https://dantri.com.vn/rss/home.rss' },
+];
+const unxml = (s: string) => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/<[^>]+>/g, '')
+  .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+  .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).trim();
+export function parseRss(xml: string) {
+  const items: { title: string; link: string; at: number }[] = [];
+  for (const m of xml.matchAll(/<item\b[\s\S]*?<\/item>/g)) {
+    const tag = (t: string) => { const x = m[0].match(new RegExp(`<${t}\\b[^>]*>([\\s\\S]*?)</${t}>`)); return x ? unxml(x[1]) : ''; };
+    const title = tag('title'), link = tag('link'), at = Date.parse(tag('pubDate')) || 0;
+    if (title && /^https:\/\//.test(link)) items.push({ title: title.slice(0, 200), link, at });
+    if (items.length >= 15) break;
+  }
+  return items;
+}
+async function news() {
+  return cached('news', 10 * 60_000, async () => {
+    const res = await Promise.allSettled(PAPERS.map(async (p) => ({ id: p.id, name: p.name, color: p.color, items: parseRss(await get(p.url, 'text') as string) })));
+    const papers = res.flatMap((r) => (r.status === 'fulfilled' && r.value.items.length ? [r.value] : []));
+    if (!papers.length) throw new Error('no papers');
+    return { at: Date.now(), papers };
+  });
+}
+
+// ---------- radio
+const RB = ['https://de1.api.radio-browser.info', 'https://de2.api.radio-browser.info', 'https://fi1.api.radio-browser.info', 'https://nl1.api.radio-browser.info'];
+const RADIO_SETS: Record<string, string> = {
+  vn: 'countrycode=VN',
+  lofi: 'tag=lofi',
+  jazz: 'tag=jazz',
+  acoustic: 'tag=acoustic',
+};
+interface RBStation { name: string; url_resolved: string; favicon: string; tags: string; codec: string; bitrate: number; hls: number; lastcheckok: number; stationuuid: string }
+async function radio(set: string) {
+  const q = RADIO_SETS[set]; if (!q) throw new Error('unknown set');
+  return cached(`radio:${set}`, 60 * 60_000, async () => {
+    let list: RBStation[] | null = null;
+    for (const host of RB) {
+      try { list = await get(`${host}/json/stations/search?${q}&hidebroken=true&order=clickcount&reverse=true&limit=60`) as RBStation[]; break; } catch { /* next mirror */ }
+    }
+    if (!list) throw new Error('radio-browser down');
+    // https only (the game is served over https), and skip duplicates by name
+    const seen = new Set<string>();
+    return list.filter((s) => s.lastcheckok && /^https:\/\//.test(s.url_resolved) && !seen.has(s.name.trim().toLowerCase()) && seen.add(s.name.trim().toLowerCase()))
+      .slice(0, 24)
+      .map((s) => ({ id: s.stationuuid, name: s.name.trim().slice(0, 60), url: s.url_resolved, hls: !!s.hls || /\.m3u8(\?|$)/.test(s.url_resolved), tags: s.tags.split(',').slice(0, 3).join(', '), bitrate: s.bitrate }));
+  });
+}
+
+// ---------- royalty-free music (Creative Commons tracks on Jamendo)
+interface JTrack { id: string; name: string; artist_name: string; audio: string; duration: number; license_ccurl: string; shareurl: string; audiodownload_allowed?: boolean }
+const MUSIC_TAGS = ['lofi', 'chillout', 'acoustic', 'jazz', 'piano'];
+async function music(tag: string) {
+  const id = process.env.JAMENDO_CLIENT_ID;
+  if (!id) return { needsKey: true, tracks: [] };
+  if (!MUSIC_TAGS.includes(tag)) throw new Error('unknown tag');
+  return cached(`music:${tag}`, 60 * 60_000, async () => {
+    const j = await get(`https://api.jamendo.com/v3.0/tracks/?client_id=${encodeURIComponent(id)}&format=json&limit=30&tags=${tag}&order=popularity_month&audioformat=mp32&include=licenses`) as { results: JTrack[] };
+    return { needsKey: false, tracks: j.results.filter((t) => /^https:\/\//.test(t.audio)).map((t) => ({ id: t.id, name: t.name.slice(0, 80), artist: t.artist_name.slice(0, 60), url: t.audio, dur: t.duration, license: t.license_ccurl, page: t.shareurl })) };
+  });
+}
+
+// ---------- football (ESPN public site API)
+interface EEvent { date: string; name: string; status: { type: { state: string; detail: string; shortDetail?: string } }; competitions: { competitors: { homeAway: string; score?: string | { displayValue?: string }; team: { displayName: string; shortDisplayName?: string; logo?: string } }[]; venue?: { fullName?: string } }[]; league?: { name?: string }; season?: { displayName?: string } }
+function toMatch(e: EEvent, league: string) {
+  const c = e.competitions?.[0];
+  const side = (h: string) => c?.competitors.find((x) => x.homeAway === h);
+  const score = (s: unknown) => (typeof s === 'object' && s ? (s as { displayValue?: string }).displayValue : s as string | undefined) ?? '';
+  const home = side('home'), away = side('away');
+  return {
+    at: Date.parse(e.date), league,
+    home: home?.team.shortDisplayName ?? home?.team.displayName ?? '?', away: away?.team.shortDisplayName ?? away?.team.displayName ?? '?',
+    hs: score(home?.score), as: score(away?.score),
+    state: e.status?.type?.state ?? 'pre', // pre | in | post
+    detail: e.status?.type?.shortDetail ?? e.status?.type?.detail ?? '',
+  };
+}
+const ymd = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, '');
+const LEAGUES: Record<string, { code: string; name: string }> = {
+  epl: { code: 'eng.1', name: 'Ngoại hạng Anh' },
+  ucl: { code: 'uefa.champions', name: 'Cúp C1 châu Âu' },
+  laliga: { code: 'esp.1', name: 'La Liga' },
+};
+async function football(which: string) {
+  return cached(`fb:${which}`, 5 * 60_000, async () => {
+    if (which === 'vn') {
+      // Vietnam national team (ESPN team id 7349): recent results + upcoming fixtures
+      const [past, next] = await Promise.all([
+        get('https://site.api.espn.com/apis/site/v2/sports/soccer/all/teams/7349/schedule') as Promise<{ events?: EEvent[] }>,
+        get('https://site.api.espn.com/apis/site/v2/sports/soccer/all/teams/7349/schedule?fixture=true') as Promise<{ events?: EEvent[] }>,
+      ]);
+      const name = (e: EEvent) => e.league?.name ?? e.season?.displayName ?? 'Đội tuyển';
+      const all = [...(past.events ?? []), ...(next.events ?? [])].map((e) => toMatch(e, name(e)));
+      const uniq = new Map(all.map((m) => [`${m.at}${m.home}`, m]));
+      const sorted = [...uniq.values()].sort((a, b) => a.at - b.at);
+      const now = Date.now();
+      return { title: 'Đội tuyển Việt Nam', matches: [...sorted.filter((m) => m.at < now).slice(-6), ...sorted.filter((m) => m.at >= now).slice(0, 8)] };
+    }
+    const L = LEAGUES[which]; if (!L) throw new Error('unknown league');
+    const from = new Date(Date.now() - 2 * 86400_000), to = new Date(Date.now() + 8 * 86400_000);
+    const j = await get(`https://site.api.espn.com/apis/site/v2/sports/soccer/${L.code}/scoreboard?dates=${ymd(from)}-${ymd(to)}&limit=100`) as { events?: EEvent[] };
+    return { title: L.name, matches: (j.events ?? []).map((e) => toMatch(e, L.name)).sort((a, b) => a.at - b.at).slice(0, 30) };
+  });
+}
+
+// GET /api/news, /api/radio?set=vn, /api/music?tag=lofi, /api/football?l=vn|epl|ucl|laliga
+export async function handleApi(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
+  const u = new URL(req.url ?? '/', 'http://x');
+  if (!u.pathname.startsWith('/api/')) return false;
+  const send = (code: number, body: unknown) => {
+    res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', 'cache-control': 'public, max-age=120' });
+    res.end(JSON.stringify(body));
+  };
+  try {
+    switch (u.pathname) {
+      case '/api/news': send(200, await news()); break;
+      case '/api/radio': send(200, await radio(u.searchParams.get('set') ?? 'vn')); break;
+      case '/api/music': send(200, await music(u.searchParams.get('tag') ?? 'lofi')); break;
+      case '/api/football': send(200, await football(u.searchParams.get('l') ?? 'vn')); break;
+      default: send(404, { error: 'not found' });
+    }
+  } catch (e) {
+    send(502, { error: 'source unavailable' });
+    console.warn('api', u.pathname, (e as Error).message);
+  }
+  return true;
+}

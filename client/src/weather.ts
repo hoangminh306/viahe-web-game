@@ -16,7 +16,8 @@ export async function fetchWeather(p: Place): Promise<RoomWeather> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`open-meteo ${res.status}`);
   const data = await res.json();
-  return { kind: kindFromCode(Number(data.current.weather_code)), tempC: Math.round(Number(data.current.temperature_2m)), city: p.name };
+  const code = Number(data.current.weather_code);
+  return { kind: kindFromCode(code), tempC: Math.round(Number(data.current.temperature_2m)), city: p.name, code };
 }
 
 // Browser location, named after the nearest known city.
